@@ -1,11 +1,12 @@
-﻿# madBot 1.0
+# madBot 1.1
 # Project Technical Documentation
 
-**Project Type:** File Archiving Utility  
-**Programming Language:** 8086 Assembly  
-**Execution Environment:** DOSBox  
-**User Interface:** Windows Batch  
-**Version:** 1.0
+**Project Type:** File Archiving Utility
+**Core Archive Engine:** 8086 Assembly
+**Execution Environment:** DOSBox (ARC operations)
+**Desktop Interface:** Python Tkinter
+**Legacy Interface:** Windows Batch
+**Version:** 1.1
 
 ---
 
@@ -18,52 +19,33 @@ The main purpose of this project is to implement basic file archiving operations
 The application supports two archive formats:
 
 - ARC: Supports file storage and RLE compression.
-- ZIP: Creates ZIP archives using the Stored method.
+- ZIP (desktop GUI): Creates standard DEFLATE-compressed ZIP archives and supports listing, CRC verification, and extraction.
 
-A Windows Batch interface is provided to make the application easier to operate.
+The recommended desktop interface is implemented with Python Tkinter. The original Windows Batch launcher and Assembly command-line interface remain available for legacy ARC workflows.
 
 # 2. System Architecture
 
 The project consists of three main layers:
 
-### 2.1 User Interface Layer
+### 2.1 Desktop Interface Layer
 
-The Windows Batch interface is responsible for:
+`gui/madbot_gui.py` provides the recommended Tkinter interface. It supports importing TXT files, selecting ARC or ZIP, listing archive contents, and extracting either format.
 
-- Displaying the main menu.
-- Accepting user selections.
-- Listing available TXT files.
-- Collecting archive names.
-- Launching DOSBox.
-- Passing commands to the Assembly executable.
+### 2.2 ARC Engine
 
-Main file:
+`src/ARC.EXE` is the 8086 Assembly engine. It handles the custom ARC format, RLE compression, file I/O, and CRC32. It runs inside DOSBox.
 
-`RUN_MADBOT.BAT`
+### 2.3 ZIP Engine
 
-### 2.2 Archiving Engine
+`gui/engine.py` uses Python's standard `zipfile` library to create DEFLATE-compressed ZIP files, list entries, validate CRCs, and extract files safely. This backend does not require DOSBox.
 
-The Assembly executable is the core of madBot.
+### 2.4 Legacy Command-Line Interface
 
-It handles:
+`src/RUN_MADBOT.BAT` and the Assembly `ARC Z` command are retained for compatibility. Their ZIP path still writes ZIP Stored entries; use the desktop GUI for DEFLATE compression.
 
-- Command-line parsing.
-- File operations.
-- Archive creation.
-- Archive listing.
-- Archive extraction.
-- Compression and decompression.
-- CRC32 calculation.
+### 2.5 Execution Environment
 
-Main executable:
-
-`ARC.EXE`
-
-### 2.3 Execution Environment
-
-DOSBox provides the DOS environment required to execute the 8086 Assembly program.
-
-The Batch interface mounts the project directory and executes ARC.EXE through DOSBox.
+DOSBox is required only when the user performs ARC operations through the desktop GUI or legacy launcher.
 
 # 3. Main Program Operations
 
@@ -108,11 +90,9 @@ Command:
 
 ## 3.4 Create ZIP Archive
 
-The program can create ZIP archives using the Stored compression method.
+The desktop GUI creates ZIP archives using the standard DEFLATE method (compression method 8), lists their entries, verifies CRC32 values, and extracts their contents. This ZIP backend is implemented with Python's standard `zipfile` library. Compressible files can become smaller.
 
-This means file data is stored without applying compression.
-
-Command:
+The low-level Assembly command below remains a ZIP Stored (method 0) implementation and does not compress file data:
 
 `ARC Z TEST.ZIP TEST.TXT`
 
@@ -177,7 +157,7 @@ CRC32 is an error-detection mechanism, not a cryptographic security mechanism.
 
 # 6. File Handling
 
-The project uses DOS file operations to manage files.
+The ARC engine uses DOS file operations to manage files. The ZIP backend uses Python file handling and `zipfile`.
 
 The archiving engine needs to:
 
@@ -201,13 +181,13 @@ A typical ZIP archive contains:
 3. Central Directory Entry.
 4. End of Central Directory Record.
 
-madBot creates ZIP archives using the Stored method, which does not compress file contents.
+The desktop GUI creates ZIP archives using DEFLATE, which compresses file contents and is compatible with common ZIP tools. The legacy Assembly `ARC Z` command uses ZIP Stored and does not compress file contents.
 
-The ZIP implementation is designed around the supported features of this project rather than every optional ZIP specification feature.
+The desktop ZIP implementation uses Python's ZIP support, including ZIP64 when needed. Extraction validates CRCs and rejects unsafe traversal paths and symbolic-link entries.
 
 # 8. Project File Organization
 
-The source code is organized into one main Assembly source file, modular include files, and Windows Batch launchers.
+The source code is organized into the 8086 Assembly ARC engine, the Python desktop GUI and ZIP backend, automated ZIP regression tests, and a legacy Windows Batch launcher.
 
 | File | Responsibility |
 |---|---|
@@ -222,7 +202,10 @@ The source code is organized into one main Assembly source file, modular include
 | ARC_FMT.INC | ARC archive format handling |
 | ZIP_FMT.INC | ZIP archive format handling |
 | ARC.EXE | Compiled executable |
-| RUN_MADBOT.BAT | Main Windows Batch launcher and menu |
+| gui/madbot_gui.py | Recommended Tkinter desktop interface |
+| gui/engine.py | ARC process wrapper and ZIP DEFLATE backend |
+| tests/test_zip_backend.py | ZIP compression, extraction, CRC, and safety regression tests |
+| RUN_MADBOT.BAT | Legacy Windows Batch launcher and menu |
 | RUN_MADBOT_V1.0.BAT | Saved version 1.0 launcher copy |
 | RUN_MADBOT_BACKUP.BAT | Backup copy of the launcher |
 
@@ -246,13 +229,14 @@ These checks help prevent unexpected behavior and protect existing files.
 
 The current version has the following limitations:
 
-- The program operates in a DOSBox environment.
-- File names follow DOS 8.3 naming conventions.
-- ZIP archives are created using the Stored method without compression.
-- ZIP archive extraction is not currently supported.
+- ARC operations require DOSBox; ZIP operations in the desktop GUI do not.
+- ARC file names follow DOS 8.3 naming conventions.
+- The desktop GUI ZIP backend uses Python's standard library rather than the 8086 Assembly engine.
+- The low-level Assembly `ARC Z` command still creates ZIP Stored archives without compression.
+- ZIP64 can be read by Python's zipfile implementation, but the Assembly engine retains its original size and filename limits.
 - ARC archive listing and extraction are supported.
-- The Batch interface displays TXT files for selection.
-- The maximum supported file size is 18,000 bytes.
+- The desktop GUI currently imports TXT files for selection.
+- The ARC Assembly engine has a maximum supported file size of 18,000 bytes per file; the Python ZIP backend is not subject to this Assembly limit.
 - Creating an archive with an existing archive name is not allowed; existing archives are protected.
 
 # 11. Future Improvements
@@ -262,16 +246,16 @@ Possible future enhancements include:
 - Supporting additional compression algorithms.
 - Supporting more file extensions.
 - Improving archive management.
-- Adding more ZIP functionality.
+- Porting the ZIP DEFLATE backend into a native low-level implementation, if required by project scope.
 - Supporting larger files.
 - Improving error reporting and user interaction.
 
 # 12. Conclusion
 
-madBot 1.0 demonstrates the implementation of a file archiving utility using 8086 Assembly Language.
+madBot 1.1 demonstrates the implementation of a file archiving utility using 8086 Assembly Language.
 
-The project combines low-level file handling, RLE compression, CRC32 integrity checking, ARC archive operations, and ZIP archive creation.
+The project combines low-level file handling, RLE compression, CRC32 integrity checking, and a custom ARC format with standard ZIP DEFLATE creation and extraction through Python's standard library.
 
 It also demonstrates how Assembly programs can interact with a higher-level interface through command-line execution.
 
-**madBot 1.0 – Archive Manager**
+**madBot 1.1 – Archive Manager**

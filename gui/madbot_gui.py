@@ -1,4 +1,4 @@
-"""madBot 1.0 - desktop GUI.
+"""madBot 1.1 - desktop GUI.
 
 A Tkinter front end for the 8086 archive engine (src/ARC.EXE). It does
 what src/RUN_MADBOT.BAT does, in a window that works on Windows, macOS and
@@ -110,7 +110,7 @@ class MadBotApp(ttk.Frame):
         ttk.Label(header, text="madBot", font=title_font).grid(row=0, column=0, sticky="w")
         ttk.Label(
             header,
-            text=f"  v{engine.VERSION}  ·  8086 assembly archiver running in DOSBox",
+            text=f"  v{engine.VERSION}  ·  ARC: 8086 RLE  |  ZIP: Deflate",
             foreground="gray",
         ).grid(row=0, column=1, sticky="w")
         self.dosbox_label = ttk.Label(header, foreground="gray")
@@ -177,14 +177,13 @@ class MadBotApp(ttk.Frame):
         name_entry = ttk.Entry(create, textvariable=self.name_var, width=12, validate="key", validatecommand=vcmd)
         name_entry.pack(side="left", padx=(6, 8))
         name_entry.bind("<Return>", lambda e: self.create_archive("ARC"))
-        b1 = ttk.Button(create, text="Create .ARC", command=lambda: self.create_archive("ARC"))
-        b2 = ttk.Button(create, text="Create .ZIP", command=lambda: self.create_archive("ZIP"))
-        b1.pack(side="left")
-        b2.pack(side="left", padx=(4, 0))
-        self.action_widgets += [b1, b2]
+        self.arc_create_btn = ttk.Button(create, text="Create .ARC", command=lambda: self.create_archive("ARC"))
+        self.zip_create_btn = ttk.Button(create, text="Create .ZIP", command=lambda: self.create_archive("ZIP"))
+        self.arc_create_btn.pack(side="left")
+        self.zip_create_btn.pack(side="left", padx=(4, 0))
         ttk.Label(
             frame,
-            text="Up to 8 letters, digits or _ · DOS 8.3 file names · max 18,000 bytes per file",
+            text="ZIP: standard Deflate compression · ARC: DOS 8.3 names, max 18,000 bytes per file",
             foreground="gray",
         ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
         return frame
@@ -223,7 +222,7 @@ class MadBotApp(ttk.Frame):
         self.action_widgets += [self.list_btn, self.extract_btn]
         ttk.Label(
             frame,
-            text="Double-click an archive to list it · ZIPs are listed with Python's zipfile",
+            text="Double-click to list · ARC uses DOSBox · ZIP uses standard Deflate and Python zipfile",
             foreground="gray",
         ).grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
         return frame
@@ -320,17 +319,18 @@ class MadBotApp(ttk.Frame):
 
     def _update_buttons(self) -> None:
         archive = self.selected_archive()
-        ready = not self.busy and bool(self.engine.dosbox)
-        for w in self.action_widgets:
-            w.state(["!disabled"] if ready else ["disabled"])
+        arc_ready = not self.busy and bool(self.engine.dosbox)
+        zip_ready = not self.busy
+        self.arc_create_btn.state(["!disabled"] if arc_ready else ["disabled"])
+        self.zip_create_btn.state(["!disabled"] if zip_ready else ["disabled"])
         if archive is None:
             self.list_btn.state(["disabled"])
             self.extract_btn.state(["disabled"])
         else:
-            if archive.suffix.upper() == ".ZIP" and not self.busy:
-                self.list_btn.state(["!disabled"])  # ZIP listing doesn't need DOSBox
-            if archive.suffix.upper() != ".ARC":
-                self.extract_btn.state(["disabled"])
+            is_zip = archive.suffix.upper() == ".ZIP"
+            can_run = zip_ready if is_zip else arc_ready
+            self.list_btn.state(["!disabled"] if can_run else ["disabled"])
+            self.extract_btn.state(["!disabled"] if can_run else ["disabled"])
 
     def _on_input_select(self, _event=None) -> None:
         n = len(self.selected_inputs())
@@ -458,12 +458,13 @@ class MadBotApp(ttk.Frame):
         if not files:
             messagebox.showwarning(APP_TITLE, "Select one or more input files first.", parent=self.root)
             return
-        bad = [f"{f.name}: {engine.input_file_problem(f)}" for f in files if engine.input_file_problem(f)]
-        if bad:
-            messagebox.showwarning(
-                APP_TITLE, "ARC.EXE can't use these files:\n\n" + "\n".join(bad), parent=self.root
-            )
-            return
+        if kind == "ARC":
+            bad = [f"{f.name}: {engine.input_file_problem(f)}" for f in files if engine.input_file_problem(f)]
+            if bad:
+                messagebox.showwarning(
+                    APP_TITLE, "ARC.EXE can't use these files:\n\n" + "\n".join(bad), parent=self.root
+                )
+                return
 
         archive = f"{name.upper()}.{kind}"
         target = (engine.ARC_DIR if kind == "ARC" else engine.ZIP_DIR) / archive
@@ -477,8 +478,10 @@ class MadBotApp(ttk.Frame):
                 return
             replace = True
 
-        letter = "A" if kind == "ARC" else "Z"
-        self._command_line(f"ARC {letter} {archive} " + " ".join(f.name.upper() for f in files))
+        if kind == "ARC":
+            self._command_line(f"ARC A {archive} " + " ".join(f.name.upper() for f in files))
+        else:
+            self._command_line(f"ZIP DEFLATE {archive} " + " ".join(f.name for f in files))
 
         def done(result, exc):
             if self._report(result, exc, f"Create {archive}"):
@@ -492,7 +495,7 @@ class MadBotApp(ttk.Frame):
                 self._log("\n")
 
         self._start(
-            f"Creating {archive} in DOSBox…",
+            f"Creating {archive} ({'8086 RLE' if kind == 'ARC' else 'ZIP Deflate'})…",
             lambda: self.engine.create(kind, name, files, replace=replace),
             done,
         )
@@ -517,9 +520,13 @@ class MadBotApp(ttk.Frame):
 
     def extract_archive(self) -> None:
         archive = self.selected_archive()
-        if self.busy or archive is None or archive.suffix.upper() != ".ARC":
+        if self.busy or archive is None:
             return
-        self._command_line(f"ARC X {archive.name}")
+        is_zip = archive.suffix.upper() == ".ZIP"
+        if not is_zip and not self.engine.dosbox:
+            self.locate_dosbox()
+            return
+        self._command_line(f"ZIP EXTRACT {archive.name}" if is_zip else f"ARC X {archive.name}")
 
         def done(result, exc):
             ok = self._report(result, exc, f"Extract {archive.name}")
@@ -533,7 +540,8 @@ class MadBotApp(ttk.Frame):
                     self._log("No files were extracted.\n", "warn")
             self._log("\n")
 
-        self._start(f"Extracting {archive.name} in DOSBox…", lambda: self.engine.extract(archive), done)
+        label = f"Extracting {archive.name} with Python zipfile…" if is_zip else f"Extracting {archive.name} in DOSBox…"
+        self._start(label, lambda: self.engine.extract(archive), done)
 
     def import_files(self) -> None:
         paths = filedialog.askopenfilenames(
@@ -550,10 +558,6 @@ class MadBotApp(ttk.Frame):
             if src.suffix.upper() != ".TXT":
                 skipped.append(f"{src.name}: only .TXT files are used")
                 continue
-            problem = engine.input_file_problem(src)
-            if problem:
-                skipped.append(f"{src.name}: {problem}")
-                continue
             if src.resolve() == dest.resolve():
                 continue
             if dest.exists() and not messagebox.askyesno(
@@ -569,8 +573,7 @@ class MadBotApp(ttk.Frame):
         if skipped:
             messagebox.showwarning(
                 APP_TITLE,
-                "Some files were not imported (the engine needs DOS 8.3 names "
-                f"and files up to {engine.MAX_FILE_SIZE:,} bytes):\n\n" + "\n".join(skipped),
+                "Some files were not imported:\n\n" + "\n".join(skipped),
                 parent=self.root,
             )
 
@@ -596,12 +599,11 @@ class MadBotApp(ttk.Frame):
             "About madBot",
             f"madBot Archive Manager {engine.VERSION}\n\n"
             "A lightweight archiver written in 8086 assembly.\n\n"
-            "• Create ARC archives (stored / RLE)\n"
-            "• List and extract ARC archives\n"
-            "• Create ZIP archives (stored method)\n"
-            "• CRC32 integrity checking\n\n"
-            "This GUI runs src/ARC.EXE inside DOSBox, the same way "
-            "RUN_MADBOT.BAT does.",
+            "• ARC: 8086 Assembly, RLE compression, list and extract\n"
+            "• ZIP: standard DEFLATE compression, list and extract\n"
+            "• CRC32 integrity verification for both formats\n\n"
+            "ARC operations run src/ARC.EXE inside DOSBox. ZIP operations "
+            "use Python's standard zipfile library and do not require DOSBox.",
             parent=self.root,
         )
 

@@ -1,6 +1,6 @@
-﻿# madBot 1.0 – Archive Manager
+# madBot 1.1 – Archive Manager
 
-**A Lightweight 8086 Assembly Archiving Utility**
+**A hybrid archive manager with an 8086 Assembly ARC engine and a Python desktop GUI.**
 
 ## 1. Project Overview
 
@@ -8,35 +8,35 @@ madBot is a command-line archiving utility developed using 8086 Assembly Languag
 
 The project provides basic file archiving operations, including creating archives, listing their contents, extracting files, and creating ZIP archives.
 
-The application runs in a DOS environment using DOSBox, with a Windows Batch interface for easier interaction.
+The ARC engine runs in DOSBox. The recommended Tkinter desktop GUI also provides a Python ZIP backend that works without DOSBox.
 
 ## 2. Features
 
 - **Create ARC Archives:** Add files to an ARC archive.
 - **List Archive Contents:** Display information about files stored in an archive.
-- **Extract Archives:** Extract files from existing ARC archives.
-- **Create ZIP Archives:** Generate ZIP archives using the Stored method.
+- **Extract ARC Archives:** Extract files from existing ARC archives.
+- **Create ZIP Archives:** Generate standard ZIP archives using DEFLATE (method 8).
+- **List and Extract ZIP:** Verify CRCs, list entries, and safely extract ZIP files.
 - **RLE Compression:** Support for Run-Length Encoding compression.
 - **CRC32 Checksum:** Integrity checking using CRC32.
-- **Interactive Interface:** Easy-to-use menu through Windows Batch.
-- **File Selection:** Select available TXT files using numbered options.
+- **Desktop GUI:** Tkinter interface for ARC and ZIP workflows.
+- **Legacy CLI:** Windows Batch launcher for the original Assembly commands.
 
 ## 3. Technologies Used
 
 | Technology | Purpose |
 |---|---|
-| 8086 Assembly | Core archiving engine |
-| DOSBox | DOS execution environment |
-| Windows Batch | Graphical-style command-line interface |
-| ARC Format | Main archive format |
-| ZIP Format | ZIP archive creation |
+| 8086 Assembly | ARC archive engine with RLE |
+| Python 3.9+ | Desktop GUI and ZIP backend |
+| Tkinter | Desktop interface |
+| DOSBox | Runs the 8086 ARC engine |
+| ZIP / DEFLATE | Standard compressed ZIP format |
 
 ## 4. System Requirements
 
-- Windows operating system.
-- DOSBox 0.74-3.
-- ARC.EXE executable.
-- RUN_MADBOT.BAT launcher.
+- Windows, macOS, or Linux.
+- Python 3.9+ with Tkinter.
+- DOSBox is required only for ARC operations (Windows package includes it).
 
 ## 5. How to Run
 
@@ -46,8 +46,8 @@ The application runs in a DOS environment using DOSBox, with a Windows Batch int
    `D:\asm\arc_split\src`
 
 3. Make sure `ARC.EXE` exists in the project directory.
-4. Run `RUN_MADBOT.BAT`.
-5. Select an operation from the main menu.
+4. For the desktop application, run `py gui\madbot_gui.py` from the project root.
+5. The legacy command-line launcher remains available at `src\RUN_MADBOT.BAT`.
 
 ## 6. Available Operations
 
@@ -85,20 +85,21 @@ The archive engine supports the following commands:
 
 - Archive names should follow the DOS 8.3 naming convention.
 - The Batch interface automatically adds the appropriate archive extension.
-- The ZIP creation mode uses Stored entries without compression.
+- The desktop GUI creates DEFLATE-compressed ZIPs and supports ZIP listing and extraction.
+- The original `ARC Z` Assembly command and Batch launcher still create ZIP Stored entries; use the GUI for DEFLATE ZIPs.
 - The ARC engine supports RLE compression.
 - Existing archive files are not overwritten.
-- Existing extracted files may be skipped to avoid overwriting them.
+- ZIP extraction validates CRCs and rejects path traversal and symbolic-link entries. Existing files in the results folder are replaced and reported in the GUI.
 - The Batch interface currently displays available TXT files for selection.
 
 ## 9. Project Information
 
-**Project Name:** madBot Archive Manager  
-**Version:** 1.0  
-**Programming Language:** 8086 Assembly  
-**Execution Environment:** DOSBox  
-**Interface:** Windows Batch  
+**Project Name:** madBot Archive Manager
+**Version:** 1.1
+**Programming Language:** 8086 Assembly
+**Execution Environment:** DOSBox
+**Interface:** Windows Batch
 
 ---
 
-**madBot 1.0 – Simple, Lightweight, and Efficient Archiving.**
+**madBot 1.1 – Simple, Lightweight, and Efficient Archiving.**

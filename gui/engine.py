@@ -34,7 +34,7 @@ ARC_DIR = TESTING_DIR / "archives" / "ARC"
 ZIP_DIR = TESTING_DIR / "archives" / "ZIP"
 RESULTS_DIR = TESTING_DIR / "results"
 
-VERSION = "1.0"
+VERSION = "1.1"
 
 # Limits taken from the assembly source.
 MAX_FILE_SIZE = 18000  # MAXFILE in ARC.ASM
@@ -373,7 +373,11 @@ class Engine:
     # -- operations --------------------------------------------------------
 
     def create(self, kind: str, name: str, files: list[Path], replace: bool = False) -> Result:
-        """kind is 'ARC' (command A) or 'ZIP' (command Z)."""
+        """Create an ARC archive with 8086 Assembly, or a Deflate ZIP with zipfile."""
+        if kind.upper() == "ZIP":
+            return create_zip(name, files, replace=replace)
+        if kind.upper() != "ARC":
+            raise EngineError("Archive type must be ARC or ZIP.")
         name = strip_archive_ext(name)
         problem = archive_name_problem(name)
         if problem:
@@ -411,8 +415,10 @@ class Engine:
         return result
 
     def extract(self, archive: Path, dest: Path | None = None) -> Result:
+        if archive.suffix.upper() == ".ZIP":
+            return extract_zip(archive, dest or RESULTS_DIR)
         if archive.suffix.upper() != ".ARC":
-            raise EngineError("ARC.EXE can only extract .ARC archives.")
+            raise EngineError("Only .ARC and .ZIP archives are supported.")
         dest = dest or RESULTS_DIR
         with _staging_dir() as root:
             result, changed = self.run(["X", archive.name.upper()], [archive], root)
@@ -426,6 +432,104 @@ class Engine:
                     shutil.copy2(path, target)
                     result.saved.append(target)
         return result
+
+
+
+def create_zip(name: str, files: list[Path], replace: bool = False) -> Result:
+    """Create a standards-compliant ZIP using DEFLATE (method 8)."""
+    name = strip_archive_ext(name)
+    problem = archive_name_problem(name)
+    if problem:
+        raise EngineError(problem)
+    if not files:
+        raise EngineError("Select at least one input file.")
+
+    ZIP_DIR.mkdir(parents=True, exist_ok=True)
+    target = ZIP_DIR / f"{name.upper()}.ZIP"
+    if target.exists() and not replace:
+        raise FileExistsError(target)
+
+    names = [f.name for f in files]
+    if len({n.casefold() for n in names}) != len(names):
+        raise EngineError("The selected files contain duplicate names (case-insensitive).")
+    for f in files:
+        if not f.is_file():
+            raise EngineError(f"Cannot read input file: {f}")
+
+    temp_target = target.with_name(target.name + ".tmp")
+    try:
+        with zipfile.ZipFile(
+            temp_target, mode="w", compression=zipfile.ZIP_DEFLATED,
+            compresslevel=9, allowZip64=True,
+        ) as zf:
+            for f in files:
+                zf.write(f, arcname=f.name, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+        # Verify the completed archive before publishing it.
+        with zipfile.ZipFile(temp_target, "r") as check:
+            bad = check.testzip()
+            if bad is not None:
+                raise EngineError(f"ZIP CRC verification failed for {bad}.")
+        temp_target.replace(target)
+    finally:
+        if temp_target.exists():
+            temp_target.unlink()
+
+    result = list_zip(target)
+    result.command = f"ZIP DEFLATE {target.name}"
+    result.saved.append(target)
+    result.output = (
+        f"Created {target.name} using ZIP DEFLATE (method 8).\n" + result.output
+    )
+    return result
+
+
+def extract_zip(archive: Path, dest: Path = RESULTS_DIR) -> Result:
+    """Safely extract a ZIP after CRC validation; reject traversal and symlinks."""
+    command = f"ZIP EXTRACT {archive.name}"
+    try:
+        with zipfile.ZipFile(archive, "r") as zf:
+            bad = zf.testzip()
+            if bad is not None:
+                return Result(command, f"CRC ERROR in {bad}\n", errorlevel=1)
+            root = dest.resolve()
+            files = [info for info in zf.infolist() if not info.is_dir()]
+            planned: list[tuple[zipfile.ZipInfo, Path]] = []
+            seen_targets: set[str] = set()
+            for info in files:
+                member = Path(info.filename.replace("\\", "/"))
+                if (member.is_absolute() or (member.parts and ":" in member.parts[0])
+                        or any(part in ("..", "") for part in member.parts)):
+                    raise EngineError(f"Unsafe path in ZIP archive: {info.filename}")
+                # Unix symlink entries are not regular files and must not be materialized.
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if mode and (mode & 0o170000) == 0o120000:
+                    raise EngineError(f"Symbolic links are not allowed in ZIP archives: {info.filename}")
+                target = (root / member).resolve()
+                if target != root and root not in target.parents:
+                    raise EngineError(f"Unsafe path in ZIP archive: {info.filename}")
+                key = str(target).casefold()
+                if key in seen_targets:
+                    raise EngineError(f"Duplicate output path in ZIP archive: {info.filename}")
+                seen_targets.add(key)
+                planned.append((info, target))
+
+            dest.mkdir(parents=True, exist_ok=True)
+            saved: list[Path] = []
+            replaced: list[Path] = []
+            for info, target in planned:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if target.exists():
+                    replaced.append(target)
+                with zf.open(info, "r") as source, target.open("wb") as output:
+                    shutil.copyfileobj(source, output)
+                saved.append(target)
+    except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
+        return Result(command, f"Could not extract ZIP: {exc}\n", errorlevel=1)
+
+    output = f"Extracted {len(saved)} file(s) from {archive.name}.\nCRC verification: OK\n"
+    for path in saved:
+        output += f"  {path.relative_to(dest.resolve()) if path.is_relative_to(dest.resolve()) else path.name}\n"
+    return Result(command, output, saved=saved, replaced=replaced)
 
 
 def list_zip(archive: Path) -> Result:
