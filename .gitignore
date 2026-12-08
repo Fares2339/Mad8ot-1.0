@@ -1,6 +1,11 @@
-testing/*
+__pycache__/
+*.py[cod]
 *.tmp
 *.log
 stdout.txt
 stderr.txt
-__pycache__/
+.DS_Store
+Thumbs.db
+# Keep the checked-in ARC/ZIP fixtures under testing/archives and testing/input.
+# Ignore only the scratch workspace used during development.
+testing/workspace/

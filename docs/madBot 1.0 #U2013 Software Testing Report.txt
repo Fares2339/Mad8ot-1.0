@@ -1,72 +1,55 @@
-# madBot 1.1 – Software Testing Report
+# madBot 1.0 – Software Testing Status
 
-## 1. Functional Testing
+## Scope and status
 
-| Test ID | Test Case | Input / Action | Expected Result |
+This report distinguishes host-side wrapper checks from final Assembly runtime
+verification. The GUI/BAT update routes every archive operation to the 8086
+Assembly executable. The final DOSBox integration pass has intentionally not
+been performed yet and must be completed before claiming full functionality.
+
+## Host-side automated tests
+
+Run from the project root:
+
+  python -m unittest discover -s tests -v
+
+The current host-side suite mocks DOSBox and verifies:
+- ZIP creation dispatches to `ARC Z`.
+- ZIP listing dispatches to `ARC L`.
+- ZIP extraction dispatches to `ARC X` and copies the Assembly-produced output.
+- The Python wrapper contains no `zipfile` backend.
+- The Assembly file-size/name constraints are applied to ZIP input files too.
+
+These tests do not execute or validate 8086 instructions and do not prove ZIP
+compatibility. They are wrapper tests only.
+
+## Final DOSBox integration test plan – pending
+
+| ID | Test | Expected result | Status |
 |---|---|---|---|
-| TC-01 | Create ARC Archive | Add a valid TXT file | ARC archive is created successfully |
-| TC-02 | List ARC Contents | List an existing archive | Archive contents are displayed |
-| TC-03 | Extract ARC Archive | Extract an existing archive | Files are extracted successfully |
-| TC-04 | Create ZIP Archive | Create ZIP using a valid TXT file | ZIP archive is created |
-| TC-05 | RLE Compression | Archive a repetitive text file | File size is reduced |
-| TC-06 | CRC32 Verification | Check archived file integrity | CRC32 value is calculated correctly |
-| TC-07 | Empty File | Archive an empty TXT file | Empty file is handled correctly |
-| TC-08 | Duplicate Archive | Create an archive with an existing name | Existing archive is protected |
-| TC-09 | Existing Extracted File | Extract a file that already exists | Existing file is not overwritten |
-| TC-10 | Maximum File Size | Archive a file of 18,000 bytes | File is processed successfully |
-| TC-11 | Oversized File | Archive a file of 18,001 bytes | File is rejected safely |
+| A-01 | Assemble and link ARC.ASM | TASM/TLINK complete without errors | Pending confirmation on release source |
+| A-02 | Create ARC | ARC1 archive created by Assembly | Pending |
+| A-03 | List ARC | Entries and metadata displayed | Pending |
+| A-04 | Extract ARC | Files restored; CRC checked | Pending |
+| Z-01 | Create ZIP | Standard Stored ZIP created by Assembly | Pending |
+| Z-02 | List ZIP | Local entries displayed | Pending |
+| Z-03 | Extract ZIP | Stored entries extracted after CRC check | Pending |
+| Z-04 | External compatibility | 7-Zip and WinRAR recognize/test archive | Pending |
+| Z-05 | Unsupported ZIP | DEFLATE/encrypted/data-descriptor entries rejected clearly | Pending |
+| UI-01 | GUI create/list/extract ARC and ZIP | GUI output and saved files match Assembly output | Pending |
+| BAT-01 | Batch create/list/extract ARC and ZIP | Independent of Python and PowerShell | Pending |
+| IO-01 | Empty, duplicate, malformed, unsafe, max-size/count cases | Safe behavior and explicit errors | Pending |
 
-## 2. User Interface Testing
+## Constraints to test
 
-| Test ID | Test Case | Input / Action | Expected Result |
-|---|---|---|---|
-| UI-01 | Launch Application | Run RUN_MADBOT.BAT | Main menu appears |
-| UI-02 | Add Files | Select option 1 | File selection menu appears |
-| UI-03 | List Archive | Select option 2 | Archive name is requested |
-| UI-04 | Extract Archive | Select option 3 | Archive name is requested |
-| UI-05 | Create ZIP | Select option 4 | ZIP archive creation starts |
-| UI-06 | Available Files | Select option 5 | Available TXT files are displayed |
-| UI-07 | About Screen | Select option 6 | Project information appears |
-| UI-08 | Exit Application | Select option 0 | Application closes |
-| UI-09 | Invalid Menu Option | Enter an invalid option | Error message is displayed |
-| UI-10 | Invalid File Selection | Enter an unavailable file number | Error message is displayed |
-| UI-11 | Empty Archive Name | Press Enter without a name | Error message is displayed |
-| UI-12 | Return to Main Menu | Finish an operation | Main menu appears again |
+- Maximum 14 files per operation.
+- Maximum 18,000 bytes per member.
+- DOS 8.3 names; no nested ZIP paths.
+- ZIP Stored method only; no ZIP64 or DEFLATE.
+- Existing output files must not be silently overwritten.
 
-## 3. Test Results
+## Conclusion
 
-| Test Category | Total Test Cases | Verified | Pending |
-|---|---:|---:|---:|
-| Functional Testing | 11 | 10 | 1 |
-| User Interface Testing | 12 | 5 | 7 |
-| Total | 23 | 15 | 8 |
-
-**Verified Functional Tests:** TC-01 to TC-10.
-
-**Verified UI Tests:** UI-01 to UI-05.
-
-**Pending Tests:** TC-11 and UI-06 to UI-12.
-## 4. Conclusion
-
-The original version 1.0 test record is retained below for historical context. Version 1.1 ZIP DEFLATE regression tests are documented in Section 5.
-
-Each test should be executed and its actual result recorded before the final project submission.
-
-**Project:** madBot Archive Manager  
-**Version:** 1.1  
-**Language:** 8086 Assembly  
-**Interface:** Windows Batch  
-**Environment:** DOSBox
-
-## 5. ZIP DEFLATE Regression Tests (Version 1.1)
-
-The Python ZIP backend is covered by automated tests in `tests/test_zip_backend.py`. These tests do not require DOSBox. They verify:
-
-- Repetitive 10,000-byte input is stored using ZIP DEFLATE and becomes smaller.
-- Extracted bytes match the original input.
-- ZIP supports long input filenames and files larger than the Assembly engine's 18,000-byte limit.
-- Duplicate archive member names and duplicate extraction paths are rejected.
-- Path traversal entries and symbolic links are rejected during extraction.
-- ZIP listing reports the DEFLATE method and successful CRC validation.
-
-Run with: `python -m unittest discover -s tests -v`.
+The GUI/BAT changes and host-side wrapper tests are complete as a development
+stage. Do not mark the project release-ready until all pending DOSBox runtime
+and external ZIP compatibility tests have been executed and recorded.

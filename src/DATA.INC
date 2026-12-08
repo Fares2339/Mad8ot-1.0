@@ -97,6 +97,7 @@ zeOffHi     DW 0
 zeCLen      DW 0
 
 zCount      DW 0
+zipReadCount DW 0
 zIdx        DW 0
 zOffLo      DW 0
 zOffHi      DW 0
@@ -132,6 +133,9 @@ msgBad      DB 'The archive is damaged.',13,10,'$'
 msgCantOpen DB 'Cannot open: $'
 msgDuplicate DB 'Duplicate file skipped: $'
 msgZipEmpty DB 'No valid files. ZIP archive removed.',13,10,'$'
+msgUnknownArchive DB 'Unknown archive format. Expected ARC1 or ZIP.',13,10,'$'
+msgZipUnsupported DB 'Unsupported ZIP feature or invalid ZIP entry.',13,10,'$'
+msgZipUnsafeName DB 'Unsafe or unsupported ZIP filename.',13,10,'$'
 msgArcExists DB 'Archive already exists, not overwritten.',13,10,'$'
 msgTooBig   DB 'File too big (max 18000 bytes), skipped: $'
 msgListHdr  DB 'NAME          METHOD     ORIGINAL    PACKED  RATIO  CRC32',13,10,'$'

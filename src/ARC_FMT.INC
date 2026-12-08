@@ -398,6 +398,9 @@ CmdList PROC
         RET
 
 CL_START:
+        CALL DetectArchive
+        CMP AL,2
+        JE  CL_ZIP
         CALL ResetTotals
         CALL OpenArchive
 
@@ -439,6 +442,10 @@ CL_END:
         CALL PrintTotals
         RET
 
+CL_ZIP:
+        CALL CmdZipList
+        RET
+
 CL_DAMAGED:
         MOV DX,OFFSET msgBad
         CALL FatalMsg
@@ -454,6 +461,9 @@ CmdExtract PROC
         RET
 
 CX_START:
+        CALL DetectArchive
+        CMP AL,2
+        JE  CX_ZIP
         CALL ResetTotals
         CALL OpenArchive
 
@@ -620,6 +630,10 @@ CX_END:
         CALL PrintCRLF
 
 CX_RET:
+        RET
+
+CX_ZIP:
+        CALL CmdZipExtract
         RET
 
 CX_DAMAGED:

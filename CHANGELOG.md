@@ -1,10 +1,9 @@
 # Changelog
 
-## 1.1 – ZIP DEFLATE and extraction
+## 1.0 – Assembly-only archive workflow
 
-- Added real ZIP DEFLATE (method 8) creation in the desktop GUI.
-- Added ZIP listing, CRC verification, and extraction.
-- Added ZIP extraction checks against path traversal and symbolic-link entries.
-- Removed DOS 8.3 and 18,000-byte Assembly restrictions from the GUI's ZIP path; ARC retains its original constraints.
-- Kept the original 8086 ARC/RLE engine and legacy `ARC Z` Stored behavior unchanged.
-- Added automated ZIP backend regression tests and updated project documentation.
+- Set the 8086 Assembly executable as the sole ARC and ZIP archive-processing engine.
+- ZIP uses standard Stored entries only; Python ZIP creation, listing, CRC checking, and extraction are not used.
+- Updated the desktop GUI to dispatch ARC and ZIP create/list/extract operations through DOSBox.
+- Updated the Batch launcher with ZIP list/extract support, per-run staging, and copy/error checks; removed the PowerShell extraction step.
+- Added host-side tests for wrapper dispatch. DOSBox runtime verification remains a separate final validation stage.

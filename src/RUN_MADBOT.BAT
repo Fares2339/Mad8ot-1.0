@@ -1,519 +1,275 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-title madBot 1.0 - Archive Manager
-color 0B
-
-:: ==========================================
-:: CONFIGURATION
-:: ==========================================
-
 set "VERSION=1.0"
 set "PROJECT=%~dp0.."
 for %%I in ("%PROJECT%") do set "PROJECT=%%~fI"
 set "SRC=%PROJECT%\src"
-set "BUILD=%PROJECT%\build"
 set "TEST=%PROJECT%\testing"
 set "INPUT=%TEST%\input"
-set "WORK=%TEST%\workspace"
-set "EXTRACT=%WORK%\extract"
 set "ARC_OUT=%TEST%\archives\ARC"
 set "ZIP_OUT=%TEST%\archives\ZIP"
 set "RESULTS=%TEST%\results"
-set "DOSBOX="
-
-set "FILES="
-set "CMD="
-set "OP="
-
-:: ==========================================
-:: FIND PORTABLE DOSBOX ONLY
-:: ==========================================
-
 set "DOSBOX=%PROJECT%\dosbox\DOSBox.exe"
 
-if not exist "!DOSBOX!" set "DOSBOX="
-
-:: ==========================================
-:: CHECK REQUIREMENTS
-:: ==========================================
-
+if not exist "%DOSBOX%" set "DOSBOX="
 if not defined DOSBOX (
-    echo.
-    echo [ERROR] DOSBox was not found!
-    echo Install DOSBox and run this launcher again.
-    pause
-    goto EXIT
+  echo [ERROR] Bundled DOSBox was not found: "%PROJECT%\dosbox\DOSBox.exe"
+  echo Restore the bundled DOSBox folder or update the DOSBOX path in this BAT file.
+  pause
+  exit /b 1
 )
-
 if not exist "%SRC%\ARC.EXE" (
-    echo.
-    echo [ERROR] ARC.EXE was not found in src!
-    pause
-    goto EXIT
+  echo [ERROR] ARC.EXE is missing from "%SRC%".
+  echo Build src\ARC.ASM with TASM and TLINK first.
+  pause
+  exit /b 1
 )
 
-:: ==========================================
-:: CREATE REQUIRED DIRECTORIES
-:: ==========================================
-
-if not exist "%INPUT%" mkdir "%INPUT%"
-if not exist "%WORK%" mkdir "%WORK%"
-if not exist "%EXTRACT%" mkdir "%EXTRACT%"
-if not exist "%ARC_OUT%" mkdir "%ARC_OUT%"
-if not exist "%ZIP_OUT%" mkdir "%ZIP_OUT%"
-if not exist "%RESULTS%" mkdir "%RESULTS%"
-
-if not exist "%WORK%\ARC.EXE" copy "%SRC%\ARC.EXE" "%WORK%\ARC.EXE" /Y >nul
-
-if not exist "%WORK%\ARC.EXE" (
-    echo.
-    echo [ERROR] Failed to prepare ARC.EXE!
-    pause
-    goto EXIT
-)
-
-:: ==========================================
-:: MAIN MENU
-:: ==========================================
+for %%D in ("%INPUT%" "%ARC_OUT%" "%ZIP_OUT%" "%RESULTS%") do if not exist "%%~D" mkdir "%%~D"
 
 :MENU
 cls
 echo.
-echo  ==================================================
+echo  ==============================================
+echo             madBot %VERSION% ARCHIVE MANAGER
+echo  ==============================================
 echo.
-echo                 madBot ARCHIVE MANAGER
+echo   [1] Create ARC archive (RLE)
+echo   [2] List ARC / ZIP archive
+echo   [3] Extract ARC / ZIP archive
+echo   [4] Create ZIP archive (Stored)
+echo   [5] Show input files
+echo   [6] About
+ echo  [0] Exit
 echo.
-echo                    VERSION %VERSION%
-echo.
-echo  ==================================================
-echo.
-echo   [1]  Add Files to ARC
-echo   [2]  List Archive Contents
-echo   [3]  Extract Archive
-echo   [4]  Create ZIP Archive
-echo   [5]  Show Available Files
-echo   [6]  About madBot
-echo   [0]  Exit
-echo.
-echo  ==================================================
-echo.
-
-set "FILES="
-set "CMD="
-set "OP="
 set "CHOICE="
-
-set /p CHOICE=  Select Operation:
-
-if "!CHOICE!"=="0" goto EXIT
-
-if "!CHOICE!"=="1" (
-    set "CMD=A"
-    set "OP=ADD FILES TO ARC"
-    set "EXT=ARC"
-    goto INPUT
-)
-
-if "!CHOICE!"=="2" (
-    set "CMD=L"
-    set "OP=LIST ARCHIVE CONTENTS"
-    set "EXT=ARC"
-    goto INPUT
-)
-
-if "!CHOICE!"=="3" (
-    set "CMD=X"
-    set "OP=EXTRACT ARC ARCHIVE"
-    set "EXT=ARC"
-    goto INPUT
-)
-
-if "!CHOICE!"=="4" (
-    set "CMD=Z"
-    set "OP=CREATE ZIP ARCHIVE"
-    set "EXT=ZIP"
-    goto INPUT
-)
-
-if "!CHOICE!"=="5" goto SHOWFILES
-if "!CHOICE!"=="6" goto ABOUT
-
-echo.
-echo [ERROR] Invalid menu choice!
+set /p "CHOICE= Select: "
+if "%CHOICE%"=="0" goto END
+if "%CHOICE%"=="1" (set "CMD=A"&set "EXT=ARC"&set "OP=CREATE ARC"&goto ASK_ARCHIVE)
+if "%CHOICE%"=="2" (set "CMD=L"&set "OP=LIST ARCHIVE"&goto ASK_ARCHIVE)
+if "%CHOICE%"=="3" (set "CMD=X"&set "OP=EXTRACT ARCHIVE"&goto ASK_ARCHIVE)
+if "%CHOICE%"=="4" (set "CMD=Z"&set "EXT=ZIP"&set "OP=CREATE ZIP"&goto ASK_ARCHIVE)
+if "%CHOICE%"=="5" goto SHOW_FILES
+if "%CHOICE%"=="6" goto ABOUT
+echo Invalid choice.
 pause
 goto MENU
 
-:: ==========================================
-:: ARCHIVE INPUT
-:: ==========================================
-
-:INPUT
-cls
-echo.
-echo  ==================================================
-echo                    !OP!
-echo  ==================================================
-echo.
-echo  Enter archive name without extension.
-echo.
-echo  Maximum length: 8 characters
-echo.
-
-set "AR="
-set /p AR=  Archive name:
-
-if not defined AR goto MENU
-
-if /i "!AR:~-4!"==".ARC" set "AR=!AR:~0,-4!"
-if /i "!AR:~-4!"==".ZIP" set "AR=!AR:~0,-4!"
-
-if "!AR:~8,1!" NEQ "" (
-    echo.
-    echo [ERROR] Archive name is too long!
-    pause
-    goto MENU
-)
-
-echo(!AR!| findstr /r /x "[A-Za-z0-9_][A-Za-z0-9_]*" >nul
-
-if errorlevel 1 (
-    echo.
-    echo [ERROR] Invalid archive name!
-    pause
-    goto MENU
-)
-
-set "AR=!AR!.!EXT!"
-
-if "!CMD!"=="L" goto EXECUTE
-if "!CMD!"=="X" goto EXECUTE
-
-goto SELECTFILES
-
-:: ==========================================
-:: SELECT FILES
-:: ==========================================
-
-:SELECTFILES
-cls
-echo.
-echo  ==================================================
-echo                     SELECT FILES
-echo  ==================================================
-echo.
-
-set /a N=0
-
-for /f "delims=" %%F in ('dir /b /a-d "%INPUT%\*.txt" 2^>nul') do (
-    set /a N+=1
-    set "FILE_!N!=%%F"
-    echo   !N! - %%F
-)
-
-echo.
-if "!N!"=="0" (
-    echo [INFO] No TXT files found.
-    pause
-    goto MENU
-)
-
-echo.
-echo  Enter file numbers separated by spaces.
-echo.
-
-set "SEL="
-set /p SEL=  Your selection:
-
-if not defined SEL goto MENU
-
+:ASK_ARCHIVE
 set "FILES="
+cls
+echo.
+echo  %OP%cls
+echo.
+echo  %OP%
+echo  ----------------------------------------------
+if /i "!CMD!"=="L" goto ASK_EXISTING
+if /i "!CMD!"=="X" goto ASK_EXISTING
+set "ARBASE="
+set /p "ARBASE= Archive name (1-8 letters/digits/_): "
+if not defined ARBASE goto MENU
+if /i "!ARBASE:~-4!"==".ARC" set "ARBASE=!ARBASE:~0,-4!"
+if /i "!ARBASE:~-4!"==".ZIP" set "ARBASE=!ARBASE:~0,-4!"
+if not "!ARBASE:~8,1!"=="" goto BAD_ARCHIVE
+echo(!ARBASE!| findstr /r /x "[A-Za-z0-9_][A-Za-z0-9_]*" >nul
+if errorlevel 1 goto BAD_ARCHIVE
+set "AR=!ARBASE!.!EXT!"
+if /i "!CMD!"=="A" set "OUT_DIR=%ARC_OUT%"
+if /i "!CMD!"=="Z" set "OUT_DIR=%ZIP_OUT%"
+if exist "!OUT_DIR!\!AR!" (
+  echo [ERROR] Archive already exists. The Assembly engine will not overwrite it.
+  pause
+  goto MENU
+)
+goto SELECT_FILES
+
+:ASK_EXISTING
+set "AR="
+set /p "AR= Archive filename (e.g. SAMPLE.ARC or SAMPLE.ZIP): "
+if not defined AR goto MENU
+if /i not "!AR:~-4!"==".ARC" if /i not "!AR:~-4!"==".ZIP" goto BAD_ARCHIVE
+set "ARBASE=!AR:~0,-4!"
+if not defined ARBASE goto BAD_ARCHIVE
+if not "!ARBASE:~8,1!"=="" goto BAD_ARCHIVE
+echo(!ARBASE!| findstr /r /x "[A-Za-z0-9_][A-Za-z0-9_]*" >nul
+if errorlevel 1 goto BAD_ARCHIVE
+if /i "!AR:~-4!"==".ARC" (set "OUT_DIR=%ARC_OUT%") else (set "OUT_DIR=%ZIP_OUT%")
+if not exist "!OUT_DIR!\!AR!" (
+  echo [ERROR] Archive not found: "!OUT_DIR!\!AR!"
+  pause
+  goto MENU
+)
+goto RUN_OPERATION
+
+:BAD_ARCHIVE
+echo [ERROR] Invalid archive name. Use DOS 8.3 names (max 8 characters).
+pause
+goto MENU
+
+:SELECT_FILES
+cls
+echo.
+echo  Select input files for !AR!
+echo  ----------------------------------------------
+set /a COUNT=0
+for /f "delims=" %%F in ('dir /b /a-d "%INPUT%\*.TXT" 2^>nul') do (
+  set /a COUNT+=1
+  set "FILE_!COUNT!=%%F"
+  echo   !COUNT! - %%F
+)
+if !COUNT! EQU 0 (
+  echo [ERROR] No TXT files found in "%INPUT%".
+  pause
+  goto MENU
+)
+echo.
+echo Enter file numbers separated by spaces (maximum 14).
+set "SEL="
+set /p "SEL= Selection: "
+if not defined SEL goto MENU
+set "FILES="
+set /a PICKCOUNT=0
 set "INVALID=0"
-
-for %%I in (!SEL!) do (
-    set "TOKEN=%%I"
-    for /f "delims=0123456789" %%A in ("!TOKEN!") do set "INVALID=1"
-)
-
+for %%I in (!SEL!) do call :ADD_PICK %%I
 if "!INVALID!"=="1" (
-    echo.
-    echo [ERROR] Numbers only!
-    pause
-    goto MENU
+  echo [ERROR] Invalid selection, duplicate, or unsupported input file.
+  pause
+  goto MENU
 )
-
-for %%I in (!SEL!) do call :APPEND_FILE %%I
-
-if "!INVALID!"=="1" (
-    echo.
-    echo [ERROR] Invalid selection!
-    pause
-    goto MENU
+if !PICKCOUNT! GTR 14 (
+  echo [ERROR] The Assembly engine accepts at most 14 files per command.
+  pause
+  goto MENU
 )
-
 if not defined FILES goto MENU
+goto RUN_OPERATION
 
-goto EXECUTE
-
-:: ==========================================
-:: APPEND SELECTED FILE
-:: ==========================================
-
-:APPEND_FILE
-
+:ADD_PICK
 set "PICK="
-call set "PICK=%%FILE_%1%%"
-
-if not defined PICK (
-    set "INVALID=1"
-    exit /b
-)
-
-for %%F in ("!PICK!") do set "BASE=%%~nF"
-
-if "!BASE:~8,1!" NEQ "" (
-    set "INVALID=1"
-    exit /b
-)
-
-for %%F in (!FILES!) do (
-    if /i "%%F"=="!PICK!" (
-        set "INVALID=1"
-        exit /b
-    )
-)
-
+for /f "delims=0123456789" %%A in ("%~1") do set "INVALID=1"
+if "%~1"=="" set "INVALID=1"
+call set "PICK=%%FILE_%~1%%"
+if not defined PICK (set "INVALID=1"&exit /b)
+for %%F in ("!PICK!") do set "BASE=%%~nF"&set "FEXT=%%~xF"&set "SIZE=%%~zF"
+if not "!BASE:~8,1!"=="" (set "INVALID=1"&exit /b)
+if /i not "!FEXT!"==".TXT" (set "INVALID=1"&exit /b)
+echo(!PICK!| findstr /r /x "[A-Za-z0-9_-][A-Za-z0-9_-]*\.TXT" >nul
+if errorlevel 1 (set "INVALID=1"&exit /b)
+if !SIZE! GTR 18000 (set "INVALID=1"&exit /b)
+for %%F in (!FILES!) do if /i "%%F"=="!PICK!" (set "INVALID=1"&exit /b)
+set /a PICKCOUNT+=1
 set "FILES=!FILES! !PICK!"
 exit /b
 
-:: ==========================================
-:: PREPARE WORKSPACE
-:: ==========================================
-
-:PREPARE
-
-if "!CMD!"=="X" goto PREPARE_EXTRACT
-
-del /q "%WORK%\*.TXT" 2>nul
-del /q "%WORK%\*.ARC" 2>nul
-del /q "%WORK%\*.ZIP" 2>nul
-
-copy "%SRC%\ARC.EXE" "%WORK%\ARC.EXE" /Y >nul
-
-if "!CMD!"=="A" (
-    for %%F in (!FILES!) do copy "%INPUT%\%%F" "%WORK%\%%F" /Y >nul
-)
-
-if "!CMD!"=="Z" (
-    for %%F in (!FILES!) do copy "%INPUT%\%%F" "%WORK%\%%F" /Y >nul
-)
-
-if "!CMD!"=="L" (
-    if exist "%ARC_OUT%\!AR!" copy "%ARC_OUT%\!AR!" "%WORK%\!AR!" /Y >nul
-)
-
-if "!CMD!"=="A" (
-    if exist "%ARC_OUT%\!AR!" copy "%ARC_OUT%\!AR!" "%WORK%\!AR!" /Y >nul
-)
-
-if "!CMD!"=="Z" (
-    if exist "%ZIP_OUT%\!AR!" copy "%ZIP_OUT%\!AR!" "%WORK%\!AR!" /Y >nul
-)
-
-exit /b
-
-:: ==========================================
-:: PREPARE EXTRACTION WORKSPACE
-:: ==========================================
-
-:PREPARE_EXTRACT
-
-del /q "%EXTRACT%\*.TXT" 2>nul
-del /q "%EXTRACT%\*.ARC" 2>nul
-del /q "%EXTRACT%\*.ZIP" 2>nul
-
-copy "%SRC%\ARC.EXE" "%EXTRACT%\ARC.EXE" /Y >nul
-
-if exist "%ARC_OUT%\!AR!" (
-    copy "%ARC_OUT%\!AR!" "%EXTRACT%\!AR!" /Y >nul
-) else (
-    echo.
-    echo [ERROR] Archive not found:
-    echo %ARC_OUT%\!AR!
-    pause
-    goto MENU
-)
-
-exit /b
-
-:: ==========================================
-:: EXECUTE OPERATION
-:: ==========================================
-
-:EXECUTE
-
-call :PREPARE
-
-if "!CMD!"=="X" (
-    set "RUN_DIR=%EXTRACT%"
-) else (
-    set "RUN_DIR=%WORK%"
-)
-
+:RUN_OPERATION
 cls
 echo.
-echo  ==================================================
-echo                    madBot PROCESS
-echo  ==================================================
-echo.
-echo  Version   : madBot %VERSION%
-echo  Operation : !OP!
-echo  Archive   : !AR!
-if defined FILES echo  Files     : !FILES!
-echo.
-echo  Initializing DOSBox...
-echo  DOSBox Path: !DOSBOX!
-echo.
-echo  ==================================================
-echo.
+echo  ==============================================
+echo  !OP! : !AR!
+echo  ==============================================
 
-:: ==========================================
-:: DOSBOX STAGING DIRECTORY (NO SPACES IN PATH)
-:: ==========================================
-
-set "DOS_STAGE=%SystemDrive%\MADBOT_DOSBOX_STAGE"
-if not exist "!DOS_STAGE!" mkdir "!DOS_STAGE!"
-del /q "!DOS_STAGE!\*.*" 2>nul
-for /d %%D in ("!DOS_STAGE!\*") do rd /s /q "%%D" 2>nul
-
-:: Copy prepared files to the space-free staging path
-copy "%RUN_DIR%\*.*" "!DOS_STAGE!\" /Y >nul
-
-"%DOSBOX%" -userconf ^
--c "mount c !DOS_STAGE!" ^
--c "c:" ^
--c "ARC !CMD! !AR! !FILES!" ^
--c "pause"
-
-:: Copy results back to the actual project workspace
-copy "!DOS_STAGE!\*.*" "%RUN_DIR%\" /Y >nul
-
-:: ==========================================
-:: SAVE ARCHIVES
-:: ==========================================
-
-if "!CMD!"=="A" (
-    if exist "%WORK%\!AR!" copy "%WORK%\!AR!" "%ARC_OUT%\!AR!" /Y >nul
+:: Use a unique, space-free staging directory. Never erase a shared folder.
+set "DOS_STAGE=%SystemDrive%\MADBOT_!RANDOM!_!RANDOM!"
+if exist "!DOS_STAGE!" set "DOS_STAGE=%SystemDrive%\MADBOT_!RANDOM!_!RANDOM!"
+mkdir "!DOS_STAGE!" 2>nul
+if not exist "!DOS_STAGE!" (
+  echo [ERROR] Cannot create temporary DOSBox staging directory.
+  pause
+  goto MENU
 )
+copy "%SRC%\ARC.EXE" "!DOS_STAGE!\ARC.EXE" /Y >nul
+if errorlevel 1 goto STAGE_ERROR
+if /i "!CMD!"=="A" goto STAGE_INPUTS
+if /i "!CMD!"=="Z" goto STAGE_INPUTS
+copy "!OUT_DIR!\!AR!" "!DOS_STAGE!\!AR!" /Y >nul
+if errorlevel 1 goto STAGE_ERROR
+goto START_DOSBOX
 
-if "!CMD!"=="Z" (
-    if exist "%WORK%\!AR!" copy "%WORK%\!AR!" "%ZIP_OUT%\!AR!" /Y >nul
+:STAGE_INPUTS
+for %%F in (!FILES!) do (
+  copy "%INPUT%\%%F" "!DOS_STAGE!\%%F" /Y >nul
+  if errorlevel 1 goto STAGE_ERROR
 )
+goto START_DOSBOX
 
-:: ==========================================
-:: SAVE EXTRACTED FILES
-:: ==========================================
+:START_DOSBOX
+echo Starting DOSBox. Its window shows the Assembly engine output.
+"%DOSBOX%" -userconf -c "mount c !DOS_STAGE!" -c "c:" -c "ARC !CMD! !AR! !FILES!" -c "pause"
+if errorlevel 1 echo [WARNING] DOSBox returned a non-zero status.
 
-if "!CMD!"=="X" (
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "$files = Get-ChildItem '!DOS_STAGE!' -Filter '*.TXT' -File; $count = 0; foreach ($f in $files) { Copy-Item $f.FullName -Destination '!RESULTS!' -Force; if (Test-Path (Join-Path '!RESULTS!' $f.Name)) { $count++ } }; if ($count -gt 0) { Write-Host ''; Write-Host '[SUCCESS]' $count 'file(s) copied to Results.' } else { Write-Host ''; Write-Host '[WARNING] No extracted TXT files were copied to Results.' }"
+if /i "!CMD!"=="A" goto SAVE_ARC
+if /i "!CMD!"=="Z" goto SAVE_ZIP
+if /i "!CMD!"=="X" goto SAVE_EXTRACTED
+goto CLEANUP
+
+:SAVE_ARC
+if not exist "!DOS_STAGE!\!AR!" (
+  echo [ERROR] Assembly did not create !AR!.
+  goto CLEANUP
 )
+copy "!DOS_STAGE!\!AR!" "%ARC_OUT%\!AR!" /Y >nul
+if errorlevel 1 echo [ERROR] Could not save ARC archive.
+if not errorlevel 1 echo [SUCCESS] Saved "%ARC_OUT%\!AR!".
+goto CLEANUP
+
+:SAVE_ZIP
+if not exist "!DOS_STAGE!\!AR!" (
+  echo [ERROR] Assembly did not create !AR!.
+  goto CLEANUP
+)
+copy "!DOS_STAGE!\!AR!" "%ZIP_OUT%\!AR!" /Y >nul
+if errorlevel 1 echo [ERROR] Could not save ZIP archive.
+if not errorlevel 1 echo [SUCCESS] Saved "%ZIP_OUT%\!AR!".
+goto CLEANUP
+
+:SAVE_EXTRACTED
+set /a SAVED=0
+for %%F in ("!DOS_STAGE!\*.TXT") do if exist "%%~fF" (
+  if exist "%RESULTS%\%%~nxF" (
+    echo [SKIP] %%~nxF already exists in Results; Assembly did not overwrite it.
+  ) else (
+    copy "%%~fF" "%RESULTS%\%%~nxF" >nul
+    if not errorlevel 1 set /a SAVED+=1
+  )
+)
+echo [INFO] Copied !SAVED! extracted TXT file(s) to Results.
+goto CLEANUP
+
+:STAGE_ERROR
+echo [ERROR] Could not prepare DOSBox files. Check disk space and permissions.
+
+:CLEANUP
+rd /s /q "!DOS_STAGE!" 2>nul
 echo.
-echo  ==================================================
-echo                  SESSION FINISHED
-echo  ==================================================
-echo.
+echo Operation finished.
 pause
 goto MENU
 
-:: ==========================================
-:: SHOW AVAILABLE FILES
-:: ==========================================
-
-:SHOWFILES
+:SHOW_FILES
 cls
 echo.
-echo  ==================================================
-echo                 AVAILABLE TXT FILES
-echo  ==================================================
-echo.
-echo  Input directory:
-echo  %INPUT%
-echo.
-echo  --------------------------------------------------
-
-if not exist "%INPUT%\*.txt" (
-    echo [INFO] No TXT files found.
-) else (
-    dir /b /a-d "%INPUT%\*.txt"
-)
-
-echo.
-echo  ==================================================
+echo Input files in "%INPUT%":
+echo ----------------------------------------------
+dir /b /a-d "%INPUT%\*.TXT" 2>nul
+if errorlevel 1 echo No TXT files found.
 echo.
 pause
 goto MENU
-
-:: ==========================================
-:: ABOUT SCREEN
-:: ==========================================
 
 :ABOUT
 cls
+echo madBot %VERSION%
 echo.
-echo  ==================================================
-echo                    ABOUT madBot
-echo  ==================================================
-echo.
-echo                  madBot ARCHIVE MANAGER
-echo.
-echo                       Version %VERSION%
-echo.
-echo  DESCRIPTION
-echo.
-echo  madBot is a lightweight command-line archiving
-echo  utility developed using 8086 Assembly Language.
-echo.
-echo  FEATURES
-echo.
-echo  * Create ARC archives.
-echo  * List archive contents.
-echo  * Extract archived files.
-echo  * Create ZIP archives.
-echo  * RLE compression support.
-echo  * CRC32 integrity checking.
-echo.
-echo  TECHNOLOGY
-echo.
-echo  Language       : 8086 Assembly
-echo  Environment    : DOSBox
-echo  Interface      : Windows Batch
-echo.
-echo  Thank you for using madBot!
-echo.
-echo  ==================================================
+echo ARC: custom ARC1 format with RLE compression.
+echo ZIP: standard ZIP Stored format (no DEFLATE).
+echo Archive creation, listing, extraction and CRC work are performed by 8086 Assembly.
+echo Python is not required by this BAT launcher.
+echo DOSBox runs the 8086 executable.
 echo.
 pause
 goto MENU
 
-:: ==========================================
-:: EXIT
-:: ==========================================
-
-:EXIT
-cls
-echo.
-echo  ==================================================
-echo.
-echo                 THANK YOU FOR USING
-echo.
-echo                       madBot
-echo.
-echo                    Version %VERSION%
-echo.
-echo                    Goodbye!
-echo.
-echo  ==================================================
-echo.
+:END
 endlocal
-exit /b
-C:\Users\engfa>
+exit /b 0

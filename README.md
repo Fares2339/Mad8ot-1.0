@@ -1,37 +1,37 @@
-# madBot 1.1 – Archive Manager
+# madBot 1.0 – 8086 Archive Manager
 
-**A hybrid archive manager combining an 8086 Assembly ARC engine with standard ZIP/DEFLATE support.**
+madBot is an archive manager whose archive-processing engine is written in 8086 Assembly and runs under DOSBox. Python provides the desktop GUI and stages files; Windows Batch provides an independent launcher.
 
-madBot supports two archive formats with intentionally different backends:
+## Archive formats
 
-- **ARC:** the original 8086 Assembly engine. It stores files or applies the project's lossless RLE compression when that makes the data smaller.
-- **ZIP:** the desktop application creates standard ZIP archives using DEFLATE (method 8), lists entries, verifies CRC32, and extracts files. ZIP files can be opened by common ZIP utilities.
+- **ARC:** the project's custom `ARC1` format, with RLE compression when it reduces the data and CRC32 integrity checks.
+- **ZIP:** standard ZIP using **Stored** entries (method 0), with local file headers, central directory, EOCD, and CRC32. DEFLATE (method 8), ZIP64, encrypted entries, and data-descriptor entries are not supported by the Assembly engine.
+- **ZIP list/extract:** performed by the same 8086 Assembly engine; the engine accepts supported Stored entries only.
 
-## Features
+## Important Assembly limits
 
-- Create, list, and extract ARC archives.
-- RLE compression with stored fallback in the Assembly engine.
-- Create DEFLATE-compressed ZIP archives.
-- List and extract ZIP archives with CRC verification.
-- ZIP extraction rejects path traversal entries and symbolic links.
-- Import TXT files through the desktop GUI.
-- ZIP operations do not require DOSBox.
+The current engine is a DOS-era implementation, not a general-purpose modern archiver:
+
+- Up to 14 input files per command.
+- Maximum input size: 18,000 bytes per file.
+- DOS 8.3 filenames; flat filenames only (no directory paths inside entries).
+- ZIP supports Stored entries only; ZIP64 and large-file extensions are not supported.
+
+The GUI and BAT must enforce these limits rather than silently routing around them. A ZIP produced by madBot is uncompressed, so it may be larger than its source files plus ZIP headers.
 
 ## Technologies
 
 | Technology | Purpose |
 |---|---|
-| 8086 Assembly | ARC archive format, RLE, CRC32, file I/O |
-| DOSBox | Runs the 8086 executable |
-| Python 3.9+ | Desktop GUI and ZIP backend |
-| Tkinter | Desktop interface |
-| `zipfile` / DEFLATE | Standard compressed ZIP support |
-| Windows Batch | Legacy command-line launcher |
+| 8086 Assembly | ARC/ZIP creation, listing, extraction, CRC32 and file I/O |
+| DOSBox | Executes `src/ARC.EXE` |
+| Python 3 + Tkinter | Desktop interface and process/file staging only |
+| Windows Batch | Independent command-line launcher; does not require Python |
 
 ## Project structure
 
 ```text
-madBot/
+madBot-1.0-master/
 ├── README.md
 ├── docs/
 ├── dosbox/
@@ -44,19 +44,21 @@ madBot/
 │   ├── *.INC
 │   └── RUN_MADBOT.BAT
 ├── tests/
-│   └── test_zip_backend.py
 └── testing/
 ```
 
 ## Requirements
 
-- Windows, macOS, or Linux for the desktop GUI.
-- Python 3.9+ with Tkinter.
-- DOSBox is required only for ARC operations. On Windows the project includes DOSBox; on macOS/Linux install DOSBox and let the GUI locate it.
+- Windows for the included Batch launcher.
+- DOSBox is required for every archive operation in both interfaces.
+- Python 3 and Tkinter are required only for the desktop GUI.
+- TASM/TLINK are required only when rebuilding the Assembly executable.
 
-## Run the desktop GUI
+The included DOSBox distribution and its third-party notices/licenses must remain with the project when redistributed. See `THIRD_PARTY_NOTICES.txt` and the license files bundled under `dosbox/`.
 
-From the extracted project root:
+## Run the GUI
+
+From the project root:
 
 ```powershell
 py gui\madbot_gui.py
@@ -68,23 +70,11 @@ Or:
 python3 gui/madbot_gui.py
 ```
 
-Use **Import…** to add TXT files, select one or more files, enter an archive name, and choose **Create .ARC** or **Create .ZIP**.
+Import TXT files, select up to 14 valid DOS 8.3 files, enter an archive name (1–8 characters), then choose **Create .ARC** or **Create .ZIP**. Select an archive to list or extract it. Every archive operation invokes `src/ARC.EXE` through DOSBox.
 
-### ARC backend
+## Run the Batch launcher
 
-- Runs `src/ARC.EXE` inside DOSBox.
-- Uses the custom ARC1 format.
-- Applies RLE only when the encoded data is smaller; otherwise stores the original bytes.
-- Retains the Assembly engine's DOS 8.3 filename and 18,000-byte per-file limits.
-
-### ZIP backend
-
-- Uses Python's standard `zipfile` library and DEFLATE compression (ZIP method 8).
-- Supports files larger than the Assembly limit and longer TXT filenames.
-- Lists entries with original size, compressed size, ratio, and CRC32.
-- Validates the finished archive before saving and validates CRCs before extraction.
-- Extracts safely, rejecting path traversal and symbolic-link entries.
-- Does not require DOSBox.
+Double-click `src\RUN_MADBOT.BAT`, or run it from Command Prompt. It runs without Python, provides create/list/extract operations for ARC and ZIP, and copies outputs into the project's testing folders. DOSBox is bundled at `dosbox\DOSBox.exe`.
 
 ## Storage locations
 
@@ -93,34 +83,29 @@ Use **Import…** to add TXT files, select one or more files, enter an archive n
 - ZIP archives: `testing/archives/ZIP`
 - Extracted files: `testing/results`
 
-## Legacy Assembly / Batch ZIP note
+## Assembly commands
 
-The low-level Assembly command `ARC Z` and the legacy `src/RUN_MADBOT.BAT` launcher are retained for compatibility. They still create ZIP **Stored** entries, which do not compress file data. Use the desktop GUI's **Create .ZIP** action for actual DEFLATE compression and ZIP extraction.
-
-## Command-line Assembly examples
+Run from the directory containing `ARC.EXE`:
 
 ```text
 ARC A TEST.ARC FILE1.TXT
 ARC L TEST.ARC
 ARC X TEST.ARC
 ARC Z TEST.ZIP FILE1.TXT
+ARC L TEST.ZIP
+ARC X TEST.ZIP
 ```
 
-The final command creates a valid ZIP Stored archive, not a DEFLATE-compressed archive.
+## Tests and validation status
 
-## Run automated ZIP tests
-
-From the project root:
+Run host-side wrapper tests with:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-The ZIP tests do not require DOSBox. They cover DEFLATE compression, byte-for-byte extraction, CRC verification, long filenames, larger files, duplicate names and extraction paths, and path traversal rejection.
+These tests mock DOSBox and verify that the GUI engine dispatches ARC and ZIP operations to the Assembly command interface. They do **not** prove that the Assembly ZIP parser works at runtime. A separate final DOSBox integration pass is required for ARC/ZIP create, list, extract, CRC, compatibility with 7-Zip/WinRAR, GUI, and Batch behavior.
 
-## Documentation
+## License
 
-See `docs/Project Technical Documentation.txt` and the software testing report in `docs/` for implementation details and test coverage.
-
-**Project:** madBot Archive Manager
-**Version:** 1.1
+No project-wide license is asserted by this README. Check the rights and license terms for all project files and third-party components before publishing or redistributing the repository.

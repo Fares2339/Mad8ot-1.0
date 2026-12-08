@@ -20,7 +20,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import zipfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -34,7 +33,7 @@ ARC_DIR = TESTING_DIR / "archives" / "ARC"
 ZIP_DIR = TESTING_DIR / "archives" / "ZIP"
 RESULTS_DIR = TESTING_DIR / "results"
 
-VERSION = "1.1"
+VERSION = "1.0"
 
 # Limits taken from the assembly source.
 MAX_FILE_SIZE = 18000  # MAXFILE in ARC.ASM
@@ -59,6 +58,14 @@ ERROR_MARKERS = (
     "DOS error",
     "Unknown error",
     "not an ARC1 archive",
+    "Unknown archive format",
+    "ZIP method is not supported",
+    "Unsupported ZIP",
+    "Unsupported ZIP feature",
+    "Unsafe or unsupported ZIP filename",
+    "Archive already exists, not overwritten",
+    "File too big",
+    "ZIP archive is damaged",
     "archive is damaged",
     "CRC ERROR",
     "Files with errors",
@@ -373,10 +380,9 @@ class Engine:
     # -- operations --------------------------------------------------------
 
     def create(self, kind: str, name: str, files: list[Path], replace: bool = False) -> Result:
-        """Create an ARC archive with 8086 Assembly, or a Deflate ZIP with zipfile."""
-        if kind.upper() == "ZIP":
-            return create_zip(name, files, replace=replace)
-        if kind.upper() != "ARC":
+        """Create ARC (RLE) or ZIP (Stored) through the 8086 executable only."""
+        kind = kind.upper()
+        if kind not in {"ARC", "ZIP"}:
             raise EngineError("Archive type must be ARC or ZIP.")
         name = strip_archive_ext(name)
         problem = archive_name_problem(name)
@@ -390,176 +396,88 @@ class Engine:
             problem = input_file_problem(f)
             if problem:
                 raise EngineError(f"{f.name}: {problem}.")
+            if not f.is_file():
+                raise EngineError(f"Cannot read input file: {f}")
 
         archive = f"{name.upper()}.{kind}"
         out_dir = ARC_DIR if kind == "ARC" else ZIP_DIR
         target = out_dir / archive
+        out_dir.mkdir(parents=True, exist_ok=True)
         if target.exists() and not replace:
             raise FileExistsError(target)
 
+        # The DOS engine refuses to overwrite. Keep the old archive recoverable
+        # until the new archive has been created successfully.
+        backup = None
+        if target.exists():
+            backup = target.with_name(target.name + ".madbot-backup")
+            if backup.exists():
+                backup.unlink()
+            target.replace(backup)
+
         letter = "A" if kind == "ARC" else "Z"
         args = [letter, archive] + [f.name.upper() for f in files]
-        with _staging_dir() as root:
-            result, changed = self.run(args, files, root)
-            if archive in changed and not result.has_errors:
-                out_dir.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(changed[archive], target)
-                result.saved.append(target)
-        return result
+        try:
+            with _staging_dir() as root:
+                result, changed = self.run(args, files, root)
+                staged = changed.get(archive)
+                if staged is None or result.has_errors:
+                    if backup and backup.exists():
+                        backup.replace(target)
+                    if not result.has_errors:
+                        result.output += "\nThe Assembly engine did not produce the expected archive.\n"
+                        result.errorlevel = 1
+                    return result
+                shutil.copy2(staged, target)
+            if backup and backup.exists():
+                backup.unlink()
+            result.saved.append(target)
+            result.command = f"ARC {letter} {archive} " + " ".join(f.name.upper() for f in files)
+            result.output = (f"Created {archive} using 8086 Assembly "
+                             f"({'RLE' if kind == 'ARC' else 'ZIP Stored'}).\n" + result.output)
+            # Ask the Assembly engine to list the newly written archive so the
+            # GUI receives metadata from the archive processor, not Python.
+            listing = self.list(target)
+            result.entries = listing.entries
+            result.output += "\nAssembly listing of the new archive:\n" + listing.output
+            if listing.has_errors:
+                result.errorlevel = listing.errorlevel or 1
+            return result
+        except Exception:
+            if backup and backup.exists() and not target.exists():
+                backup.replace(target)
+            raise
 
     def list(self, archive: Path) -> Result:
-        if archive.suffix.upper() == ".ZIP":
-            return list_zip(archive)
+        if archive.suffix.upper() not in {".ARC", ".ZIP"}:
+            raise EngineError("Only .ARC and .ZIP archives are supported.")
+        if not _DOS_83_RE.match(archive.name):
+            raise EngineError("Archive name must follow DOS 8.3 format.")
         with _staging_dir() as root:
             result, _ = self.run(["L", archive.name.upper()], [archive], root)
         return result
 
     def extract(self, archive: Path, dest: Path | None = None) -> Result:
-        if archive.suffix.upper() == ".ZIP":
-            return extract_zip(archive, dest or RESULTS_DIR)
-        if archive.suffix.upper() != ".ARC":
+        if archive.suffix.upper() not in {".ARC", ".ZIP"}:
             raise EngineError("Only .ARC and .ZIP archives are supported.")
+        if not _DOS_83_RE.match(archive.name):
+            raise EngineError("Archive name must follow DOS 8.3 format.")
         dest = dest or RESULTS_DIR
         with _staging_dir() as root:
             result, changed = self.run(["X", archive.name.upper()], [archive], root)
             changed.pop(archive.name.upper(), None)
-            if changed:
+            if changed and not result.has_errors:
                 dest.mkdir(parents=True, exist_ok=True)
                 for name, path in sorted(changed.items()):
                     target = dest / name
                     if target.exists():
                         result.replaced.append(target)
+                        # Assembly refuses overwrites; this is a defensive guard.
+                        continue
                     shutil.copy2(path, target)
                     result.saved.append(target)
+        if result.saved:
+            result.output += f"\nCopied {len(result.saved)} extracted file(s) to {dest}.\n"
         return result
 
 
-
-def create_zip(name: str, files: list[Path], replace: bool = False) -> Result:
-    """Create a standards-compliant ZIP using DEFLATE (method 8)."""
-    name = strip_archive_ext(name)
-    problem = archive_name_problem(name)
-    if problem:
-        raise EngineError(problem)
-    if not files:
-        raise EngineError("Select at least one input file.")
-
-    ZIP_DIR.mkdir(parents=True, exist_ok=True)
-    target = ZIP_DIR / f"{name.upper()}.ZIP"
-    if target.exists() and not replace:
-        raise FileExistsError(target)
-
-    names = [f.name for f in files]
-    if len({n.casefold() for n in names}) != len(names):
-        raise EngineError("The selected files contain duplicate names (case-insensitive).")
-    for f in files:
-        if not f.is_file():
-            raise EngineError(f"Cannot read input file: {f}")
-
-    temp_target = target.with_name(target.name + ".tmp")
-    try:
-        with zipfile.ZipFile(
-            temp_target, mode="w", compression=zipfile.ZIP_DEFLATED,
-            compresslevel=9, allowZip64=True,
-        ) as zf:
-            for f in files:
-                zf.write(f, arcname=f.name, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
-        # Verify the completed archive before publishing it.
-        with zipfile.ZipFile(temp_target, "r") as check:
-            bad = check.testzip()
-            if bad is not None:
-                raise EngineError(f"ZIP CRC verification failed for {bad}.")
-        temp_target.replace(target)
-    finally:
-        if temp_target.exists():
-            temp_target.unlink()
-
-    result = list_zip(target)
-    result.command = f"ZIP DEFLATE {target.name}"
-    result.saved.append(target)
-    result.output = (
-        f"Created {target.name} using ZIP DEFLATE (method 8).\n" + result.output
-    )
-    return result
-
-
-def extract_zip(archive: Path, dest: Path = RESULTS_DIR) -> Result:
-    """Safely extract a ZIP after CRC validation; reject traversal and symlinks."""
-    command = f"ZIP EXTRACT {archive.name}"
-    try:
-        with zipfile.ZipFile(archive, "r") as zf:
-            bad = zf.testzip()
-            if bad is not None:
-                return Result(command, f"CRC ERROR in {bad}\n", errorlevel=1)
-            root = dest.resolve()
-            files = [info for info in zf.infolist() if not info.is_dir()]
-            planned: list[tuple[zipfile.ZipInfo, Path]] = []
-            seen_targets: set[str] = set()
-            for info in files:
-                member = Path(info.filename.replace("\\", "/"))
-                if (member.is_absolute() or (member.parts and ":" in member.parts[0])
-                        or any(part in ("..", "") for part in member.parts)):
-                    raise EngineError(f"Unsafe path in ZIP archive: {info.filename}")
-                # Unix symlink entries are not regular files and must not be materialized.
-                mode = (info.external_attr >> 16) & 0xFFFF
-                if mode and (mode & 0o170000) == 0o120000:
-                    raise EngineError(f"Symbolic links are not allowed in ZIP archives: {info.filename}")
-                target = (root / member).resolve()
-                if target != root and root not in target.parents:
-                    raise EngineError(f"Unsafe path in ZIP archive: {info.filename}")
-                key = str(target).casefold()
-                if key in seen_targets:
-                    raise EngineError(f"Duplicate output path in ZIP archive: {info.filename}")
-                seen_targets.add(key)
-                planned.append((info, target))
-
-            dest.mkdir(parents=True, exist_ok=True)
-            saved: list[Path] = []
-            replaced: list[Path] = []
-            for info, target in planned:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                if target.exists():
-                    replaced.append(target)
-                with zf.open(info, "r") as source, target.open("wb") as output:
-                    shutil.copyfileobj(source, output)
-                saved.append(target)
-    except (zipfile.BadZipFile, OSError, RuntimeError) as exc:
-        return Result(command, f"Could not extract ZIP: {exc}\n", errorlevel=1)
-
-    output = f"Extracted {len(saved)} file(s) from {archive.name}.\nCRC verification: OK\n"
-    for path in saved:
-        output += f"  {path.relative_to(dest.resolve()) if path.is_relative_to(dest.resolve()) else path.name}\n"
-    return Result(command, output, saved=saved, replaced=replaced)
-
-
-def list_zip(archive: Path) -> Result:
-    """ARC.EXE has no ZIP list command, so ZIPs are read with Python's zipfile.
-
-    This doubles as a check that the engine's ZIP output is a valid archive.
-    """
-    command = f"(Python zipfile) list {archive.name}"
-    try:
-        with zipfile.ZipFile(archive) as zf:
-            bad = zf.testzip()
-            entries = []
-            lines = []
-            for info in zf.infolist():
-                method = {zipfile.ZIP_STORED: "stored", zipfile.ZIP_DEFLATED: "deflate"}.get(
-                    info.compress_type, str(info.compress_type)
-                )
-                ratio = f"{info.compress_size * 100 // info.file_size}%" if info.file_size else "-"
-                e = Entry(info.filename, method, info.file_size, info.compress_size, ratio, f"{info.CRC:08X}")
-                entries.append(e)
-                lines.append(
-                    f"{e.name:<13} {e.method:<7}{e.original:>9}{e.packed:>10}  {e.ratio:>4}  {e.crc}"
-                )
-    except (zipfile.BadZipFile, OSError) as exc:
-        return Result(command=command, output=f"Not a valid ZIP archive: {exc}\n", errorlevel=1)
-
-    lines.append(f"{len(entries)} file(s), CRC check: " + ("OK" if bad is None else f"CRC ERROR in {bad}"))
-    return Result(
-        command=command,
-        output="\n".join(lines) + "\n",
-        errorlevel=0 if bad is None else 1,
-        entries=entries,
-    )
