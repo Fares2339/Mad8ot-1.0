@@ -111,7 +111,7 @@ I used the AI as a technical assistant for explanations, troubleshooting guidanc
 > I want a friend to test the project on another computer. I will not treat the project as fully verified until that test has been completed.
 
 - **In Mad8ot 1.0:** `THIRD_PARTY_NOTICES.txt`, and the clean-PC test and the SDL source/binary correspondence review are stated as pending.
-- **My action:** I initialized the repository, committed, and pushed to `https://github.com/Fares2339/madBot-1.0` (`git status -sb` showed `master...origin/master`).
+- **My action:** I initialized the repository, committed, and pushed to `https://github.com/Fares2339/Mad8ot-1.0` (the repository was named madBot-1.0 at that time and was renamed afterwards; `git status -sb` showed `master...origin/master`).
 
 ## Part 2 — Review, testing and corrections
 
