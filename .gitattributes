@@ -1,0 +1,5 @@
+*.INC linguist-language=Assembly
+*.inc linguist-language=Assembly
+*.ASM linguist-language=Assembly
+*.asm linguist-language=Assembly
+dosbox/** linguist-vendored
