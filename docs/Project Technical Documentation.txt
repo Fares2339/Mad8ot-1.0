@@ -1,4 +1,4 @@
-﻿# madBot 1.0
+﻿# Mad8ot 1.0
 # Project Technical Documentation
 
 **Project Type:** File Archiving Utility  
@@ -11,7 +11,7 @@
 
 # 1. Introduction
 
-madBot is a lightweight file archiving utility developed using 8086 Assembly Language.
+Mad8ot is a lightweight file archiving utility developed using 8086 Assembly Language.
 
 The main purpose of this project is to implement basic file archiving operations at a low level, including file handling, data compression, archive management, and data integrity checking.
 
@@ -34,16 +34,19 @@ The Windows Batch interface is responsible for:
 - Accepting user selections.
 - Listing available TXT files.
 - Collecting archive names.
+- Showing only the TXT files that the engine can process (8.3 names).
+- Checking the file-count and command-line limits before starting.
 - Launching DOSBox.
 - Passing commands to the Assembly executable.
+- Removing the temporary staging folder after each operation.
 
 Main file:
 
-`RUN_MADBOT.BAT`
+`RUN_MAD8OT.BAT`
 
 ### 2.2 Archiving Engine
 
-The Assembly executable is the core of madBot.
+The Assembly executable is the core of Mad8ot.
 
 It handles:
 
@@ -54,6 +57,7 @@ It handles:
 - Archive extraction.
 - Compression and decompression.
 - CRC32 calculation.
+- Validation of entry names, sizes and checksums.
 
 Main executable:
 
@@ -67,7 +71,7 @@ The Batch interface mounts the project directory and executes ARC.EXE through DO
 
 # 3. Main Program Operations
 
-madBot provides four main archiving operations.
+Mad8ot provides four main archiving operations.
 
 ## 3.1 Create ARC Archive
 
@@ -101,6 +105,8 @@ Command:
 The extraction operation reads archived entries and restores their original file contents.
 
 If an extracted file already exists, the program avoids overwriting it.
+
+An entry whose stored name contains a path or other unsafe characters (`\`, `/`, `:`, wildcards, control characters, a leading dot, or a missing terminator) is skipped and counted as an error. Archives created by Mad8ot never contain such names, so extraction can never write outside the target folder.
 
 Command:
 
@@ -201,13 +207,13 @@ A typical ZIP archive contains:
 3. Central Directory Entry.
 4. End of Central Directory Record.
 
-madBot creates ZIP archives using the Stored method, which does not compress file contents.
+Mad8ot creates ZIP archives using the Stored method, which does not compress file contents.
 
 The ZIP implementation is designed around the supported features of this project rather than every optional ZIP specification feature.
 
 # 8. Project File Organization
 
-The source code is organized into one main Assembly source file, modular include files, and Windows Batch launchers.
+The source code is organized into one main Assembly source file, modular include files, and a Windows Batch launcher.
 
 | File | Responsibility |
 |---|---|
@@ -222,15 +228,24 @@ The source code is organized into one main Assembly source file, modular include
 | ARC_FMT.INC | ARC archive format handling |
 | ZIP_FMT.INC | ZIP archive format handling |
 | ARC.EXE | Compiled executable |
-| RUN_MADBOT.BAT | Main Windows Batch launcher and menu |
-| RUN_MADBOT_V1.0.BAT | Saved version 1.0 launcher copy |
-| RUN_MADBOT_BACKUP.BAT | Backup copy of the launcher |
+| RUN_MAD8OT.BAT | Windows Batch launcher and menu |
+| dosbox\dosbox.conf | DOSBox configuration used by the launcher (kept inside the project) |
 
 The include files are assembled through ARC.ASM during compilation.
 
+## 8.1 Building from Source
+
+ARC.EXE is built from `ARC.ASM` with Borland Turbo Assembler (TASM) and its linker (TLINK):
+
+1. Open `src\ARC.ASM`. The `MAIN.ASM` and `*.INC` files are included automatically and must stay in the same folder.
+2. Assemble and link. With the command-line tools this is `TASM ARC.ASM` followed by `TLINK ARC.OBJ`; the Turbo Assembler GUI performs the same two steps.
+3. Confirm that the assembler reports no errors, then place the resulting `ARC.EXE` in `src\`.
+
+The code uses 8086 instructions only (`.8086`) and the TASM `JUMPS` directive, which makes conditional jumps reach any distance. Another assembler would need that line removed.
+
 # 9. Error Handling
 
-madBot handles several situations that may occur during execution:
+Mad8ot handles several situations that may occur during execution:
 
 - Invalid commands.
 - Missing archive files.
@@ -239,8 +254,19 @@ madBot handles several situations that may occur during execution:
 - Empty input files.
 - Unsupported file sizes.
 - Invalid file selections through the Batch interface.
+- Archive entries with unsafe names (skipped during extraction).
+- Damaged archives: checksum mismatch, truncated data or an unknown method.
+- More than 14 files, or a command line that reaches the DOS length limit.
+- An ARC archive that ends up with no valid files (it is removed, as for ZIP).
 
 These checks help prevent unexpected behavior and protect existing files.
+
+## 9.1 Exit Codes
+
+| Code | Meaning |
+|---|---|
+| 0 | The command completed without reported errors, or help was shown because no arguments were given |
+| 1 | An error was reported: a missing or invalid input file, an existing archive or output file, a duplicate, a damaged archive, an unsafe entry name, an unknown command, wrong usage, too many arguments or a DOS error |
 
 # 10. Limitations
 
@@ -254,6 +280,9 @@ The current version has the following limitations:
 - The Batch interface displays TXT files for selection.
 - The maximum supported file size is 18,000 bytes.
 - Creating an archive with an existing archive name is not allowed; existing archives are protected.
+- At most 14 files can be processed in one command, and the DOS command line is limited to 126 characters; larger requests are refused (or, for the command-line limit, a warning is shown).
+- The Batch interface lists only `.TXT` files whose names use up to 8 letters, digits or underscores.
+- The launcher uses Windows PowerShell to copy extracted files into the results folder.
 
 # 11. Future Improvements
 
@@ -268,10 +297,10 @@ Possible future enhancements include:
 
 # 12. Conclusion
 
-madBot 1.0 demonstrates the implementation of a file archiving utility using 8086 Assembly Language.
+Mad8ot 1.0 demonstrates the implementation of a file archiving utility using 8086 Assembly Language.
 
 The project combines low-level file handling, RLE compression, CRC32 integrity checking, ARC archive operations, and ZIP archive creation.
 
 It also demonstrates how Assembly programs can interact with a higher-level interface through command-line execution.
 
-**madBot 1.0 – Archive Manager**
+**Mad8ot 1.0 – Archive Manager**

@@ -2,7 +2,8 @@
 
 > **Document type:** Reconstructed development conversation  
 > **Project:** madBot 1.0 — 8086 Assembly Archive Manager  
-> **Purpose:** Record the developer's decisions, questions, implementation workflow, and AI-assisted technical discussions.
+> **Purpose:** Record the developer's decisions, questions, implementation workflow, and AI-assisted technical discussions.  
+> **Naming note:** the project was called madBot during development and is now named Mad8ot. This record keeps the name used at the time.
 
 ## Important note about this record
 

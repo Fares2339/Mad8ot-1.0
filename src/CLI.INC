@@ -2,6 +2,7 @@ Tokenize PROC
         MOV SI,OFFSET cmdBuf
         MOV tokCnt,0
         MOV inTok,0
+        MOV tokOver,0
 TK_LOOP:
         MOV AL,[SI]
         CMP AL,0
@@ -13,10 +14,13 @@ TK_LOOP:
         MOV inTok,1
         MOV BX,tokCnt
         CMP BX,MAXTOK
-        JAE TK_NEXT
+        JAE TK_OVER
         SHL BX,1
         MOV tokPtr[BX],SI
         INC tokCnt
+        JMP TK_NEXT
+TK_OVER:
+        MOV tokOver,1
         JMP TK_NEXT
 TK_DELIM:
         MOV BYTE PTR [SI],0

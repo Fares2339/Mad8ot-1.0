@@ -128,6 +128,10 @@ PrintRatio PROC
         MOV CX,100
         MUL CX
         DIV BX
+        OR  AX,AX
+        JNZ PR_SHOW
+        MOV AX,1
+PR_SHOW:
         XOR DX,DX
         MOV CX,3
         CALL PrintDecW

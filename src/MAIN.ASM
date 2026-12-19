@@ -6,6 +6,11 @@ MAIN    PROC FAR
         MOV DI,OFFSET cmdBuf
         MOV CL,ES:[80H]
         XOR CH,CH
+        MOV cmdFull,0
+        CMP CX,126
+        JB  M_LENOK
+        MOV cmdFull,1
+M_LENOK:
         CMP CX,0
         JE  M_NOTAIL
 M_COPY:
@@ -23,10 +28,22 @@ M_NOTAIL:
 
         MOV DX,OFFSET msgBanner
         CALL PrintStr
+        CMP cmdFull,0
+        JE  M_NOWARN
+        MOV DX,OFFSET msgCmdLong
+        CALL PrintStr
+M_NOWARN:
         CALL Tokenize
 
+        CMP tokOver,0
+        JE  M_TOKOK
+        MOV DX,OFFSET msgTooMany
+        CALL PrintStr
+        MOV badCount,1
+        JMP M_EXIT
+M_TOKOK:
         CMP tokCnt,0
-        JE  M_USAGE
+        JE  M_USAGE0
         MOV SI,tokPtr
         MOV AL,[SI]
         AND AL,0DFH
@@ -50,10 +67,17 @@ M_TRY_Z:
         CALL CmdZip
         JMP M_EXIT
 M_USAGE:
+        MOV badCount,1
+M_USAGE0:
         MOV DX,OFFSET msgUsage
         CALL PrintStr
 M_EXIT:
-        MOV AX,4C00H
+        MOV AL,0
+        CMP badCount,0
+        JE  M_RET
+        MOV AL,1
+M_RET:
+        MOV AH,4CH
         INT 21H
 MAIN    ENDP
 

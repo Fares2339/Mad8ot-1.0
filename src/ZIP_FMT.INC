@@ -3,6 +3,7 @@ CmdZip PROC
         JAE CZ_START
         MOV DX,OFFSET msgUsage
         CALL PrintStr
+        INC badCount
         RET
 
 CZ_START:
@@ -36,6 +37,7 @@ CZ_START:
 
         MOV DX,OFFSET msgArcExists
         CALL PrintStr
+        INC badCount
         RET
 
 CZ_NOT_EXISTS:
@@ -246,6 +248,7 @@ ZO_DUPLICATE:
         MOV DX,OFFSET eName
         CALL PrintAsciiz
         CALL PrintCRLF
+        INC badCount
         RET
 
 ZipOneFile ENDP

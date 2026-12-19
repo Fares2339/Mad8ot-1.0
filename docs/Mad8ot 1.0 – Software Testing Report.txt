@@ -1,0 +1,118 @@
+﻿# Mad8ot 1.0 – Software Testing Report
+
+## 1. Functional Testing
+
+| Test ID | Test Case | Input / Action | Expected Result |
+|---|---|---|---|
+| TC-01 | Create ARC Archive | Add a valid TXT file | ARC archive is created successfully |
+| TC-02 | List ARC Contents | List an existing archive | Archive contents are displayed |
+| TC-03 | Extract ARC Archive | Extract an existing archive | Files are extracted successfully |
+| TC-04 | Create ZIP Archive | Create ZIP using a valid TXT file | ZIP archive is created |
+| TC-05 | RLE Compression | Archive a repetitive text file | File size is reduced |
+| TC-06 | CRC32 Verification | Check archived file integrity | CRC32 value is calculated correctly |
+| TC-07 | Empty File | Archive an empty TXT file | Empty file is handled correctly |
+| TC-08 | Duplicate Archive | Create an archive with an existing name | Existing archive is protected |
+| TC-09 | Existing Extracted File | Extract a file that already exists | Existing file is not overwritten |
+| TC-10 | Maximum File Size | Archive a file of 18,000 bytes | File is processed successfully |
+| TC-11 | Oversized File | Archive a file of 18,001 bytes | File is rejected safely |
+
+## 2. User Interface Testing
+
+| Test ID | Test Case | Input / Action | Expected Result |
+|---|---|---|---|
+| UI-01 | Launch Application | Run RUN_MAD8OT.BAT | Main menu appears |
+| UI-02 | Add Files | Select option 1 | File selection menu appears |
+| UI-03 | List Archive | Select option 2 | Archive name is requested |
+| UI-04 | Extract Archive | Select option 3 | Archive name is requested |
+| UI-05 | Create ZIP | Select option 4 | ZIP archive creation starts |
+| UI-06 | Available Files | Select option 5 | Available TXT files are displayed |
+| UI-07 | About Screen | Select option 6 | Project information appears |
+| UI-08 | Exit Application | Select option 0 | Application closes |
+| UI-09 | Invalid Menu Option | Enter an invalid option | Error message is displayed |
+| UI-10 | Invalid File Selection | Enter an unavailable file number | Error message is displayed |
+| UI-11 | Empty Archive Name | Press Enter without a name | Error message is displayed |
+| UI-12 | Return to Main Menu | Finish an operation | Main menu appears again |
+
+## 3. Test Results
+
+| Test Category | Total Test Cases | Verified | Pending |
+|---|---:|---:|---:|
+| Functional Testing | 11 | 11 | 0 |
+| User Interface Testing | 12 | 12 | 0 |
+| Total | 23 | 23 | 0 |
+
+**Verified Functional Tests:** TC-01 to TC-11.
+
+**Verified UI Tests:** UI-01 to UI-12.
+
+**Pending Tests:** None. Separate verification items that are still open are listed in `KNOWN_ISSUES.md` (a clean Windows computer and the SDL source review).
+
+## 4. Recorded Actual Results
+
+"Developer run" means a run performed through the launcher or DOSBox by the developer. "Engine-level session" means ARC.EXE was run in DOSBox 0.74-3 and its output was checked independently (Section 5).
+
+| Test ID | Actual result | Evidence |
+|---|---|---|
+| TC-01 | `ADDTEST.ARC` created (52 bytes): `stored 22 22 100% 96444B84` | Developer run |
+| TC-02 | `ARC L ADDTEST.ARC` listed `ADDTEST.TXT`, 22 bytes, 100%, CRC32 `96444B84`, 1 file | Developer run |
+| TC-03 | `ARC X PORTABLE.ARC`: `Extracting PORTABLE.TXT`, `OK`, 1 file, original 21 bytes | Developer run |
+| TC-04 | ZIP created, extracted with PowerShell `Expand-Archive`, `fc /b` reported no differences | Developer run |
+| TC-05 | 1,000 x `A` stored as RLE in 8 bytes; 18,000 x `A` stored as RLE in 142 bytes | Engine-level session |
+| TC-06 | CRC32 equals Python `zlib.crc32` for all 17 inputs; for example 255 x `A` gives `F1762E81`, the same value the developer obtained through the launcher | Engine-level session, developer run |
+| TC-07 | Empty file archived as stored, 0 bytes, CRC32 `00000000`; extracted as an empty file | Engine-level session |
+| TC-08 | `Archive already exists, not overwritten.` (ARC and ZIP) | Engine-level session |
+| TC-09 | `File already exists, skipped: A.TXT`; the existing file kept its content | Engine-level session |
+| TC-10 | 18,000-byte inputs: random data stored in 18,000 bytes, repeated data stored by RLE in 142 bytes; both restored byte for byte | Engine-level session |
+| TC-11 | 18,001 bytes: `File too big (max 18000 bytes), skipped: BIG.BIN`; no entry written | Engine-level session |
+| UI-01 | Main menu displayed | Developer run |
+| UI-02 | Option 1: after the archive name, a file list with the usable files only (`ADDTEST.TXT`, `PORTABLE.TXT`) and a notice that 1 file was hidden | Developer run |
+| UI-03 | Option 2: the archive name was requested and the archive contents were listed | Developer run |
+| UI-04 | Option 3: the archive name was requested; the files were extracted and copied to the results folder | Developer run |
+| UI-05 | Option 4: a ZIP archive was created and opened in Windows with both files | Developer run |
+| UI-06 | Option 5: `ADDTEST.TXT` and `PORTABLE.TXT` listed; `PORTABLE_ADD_TEST.TXT` marked `[not usable - name must be 8.3 style]` | Developer run |
+| UI-07 | Option 6: the About screen was displayed and the menu returned | Developer run |
+| UI-08 | Option 0: the closing screen was displayed and the window closed | Developer run |
+| UI-09 | Entering `9`: an invalid-choice error was displayed | Developer run |
+| UI-10 | Entering file number `7`: `[ERROR] Invalid selection` | Developer run |
+| UI-11 | Empty archive name: an error message was displayed | Developer run |
+| UI-12 | After an operation: `SESSION FINISHED`, DOSBox closed by itself, and the main menu returned | Developer run |
+
+Additional launcher checks (developer run): selecting 15 files showed `[ERROR] Too many files selected - the maximum is 14.` and DOSBox was not started; selecting 14 files was accepted and `14 file(s)` was displayed; the staging folder (named `C:\MADBOT_DOSBOX_STAGE` when this was tested, now `C:\MAD8OT_DOSBOX_STAGE`) did not exist after the operations.
+
+## 5. Engine-Level Verification Session
+
+ARC.EXE was executed in DOSBox 0.74-3. Archives were parsed and checksums were recomputed independently with Python 3, and ZIP files were validated with Python `zipfile` and `unzip -t`.
+
+### 5.1 Robustness checks
+
+| Check | Result |
+|---|---|
+| 17 inputs from 0 to 18,000 bytes (empty, 1 byte, runs of 255/256/510/511 bytes, text, random, repeated, all byte values) archived and extracted | 17 of 17 identical to the originals |
+| Worst case for RLE: 18,000 bytes alternating `A` and `B` | Stored (RLE would need 36,000 bytes; the output buffer is sized for it); no corruption |
+| 13 damaged or crafted archives | No crash or hang and nothing written for a bad entry. A changed data byte or wrong CRC field: `CRC ERROR - file not written`. Bad RLE count, zero count, odd RLE length, unknown method, truncated data or header, oversized length: `The archive is damaged.` Not an ARC file or an empty file: `This is not an ARC1 archive.` Header-only archive: `0 file(s)`. Valid, damaged, valid: the two valid files were extracted and the damaged one reported |
+| ZIP archives: mixed files including an empty file, a 1-byte file and an 18,000-byte file; and 14 files of 18,000 bytes (252,000 bytes, offsets above 64 KB) | `unzip -t` and Python `zipfile` report no errors; contents identical to the originals |
+| Totals above 65,535 bytes in the listing | `14 file(s), original 252000` displayed correctly |
+
+### 5.2 Fixes made after testing
+
+| Problem found | Check after the fix | Result |
+|---|---|---|
+| Extraction wrote files outside the target folder for entry names containing a path | Crafted archive with 19 names (paths, drive letters, `..`, wildcards, device names, an unterminated name, two valid names) | 11 unsafe names skipped; the 2 valid files extracted; device names skipped by the existing-file check; nothing written outside the target folder |
+| More than 14 files silently dropped | 14, 15 and 18 files with `A` and `Z` | 14 accepted; 15 and 18 refused with `Too many arguments (max 14 files). Nothing was done.` and exit code 1 |
+| Command cut by the 126-character DOS limit without notice | 10 and 14 long names | `Warning: command line reached the DOS length limit...` is displayed |
+| Failed `ARC A` left an empty 4-byte archive | Add with only missing or oversized files, then add a valid file under the same name | `No valid files. ARC archive removed.`; the name can be reused |
+| Exit code always 0 | 16 cases (success, missing file, existing archive, CRC error, unknown command, wrong usage and others) | 0 for success and help; 1 for every error case |
+| Ratio displayed `0%` for very compressible data | 255 x `A` (2 bytes packed) | `1%` |
+| Regression | 14 inputs archived by the original and the corrected program | The 13 archives that contain data are byte-identical; the archive for the oversized input is no longer left behind; the only output differences are the intended ones |
+
+The fix checks were also packaged as `TESTFIX.BAT`. The developer ran it on the TASM build of the corrected program: 9 PASS, 0 FAIL, and the ratio line showed `1%`.
+
+## 6. Conclusion
+
+The testing process verifies the main functionality, input validation, archive handling, and user interface behavior of Mad8ot 1.0. All functional tests (TC-01 to TC-11) and all user interface tests (UI-01 to UI-12) have recorded results. Testing on a separate clean Windows computer has not been performed yet.
+
+**Project:** Mad8ot Archive Manager  
+**Version:** 1.0  
+**Language:** 8086 Assembly  
+**Interface:** Windows Batch  
+**Environment:** DOSBox

@@ -190,6 +190,7 @@ CmdAdd PROC
 
         MOV DX,OFFSET msgUsage
         CALL PrintStr
+        INC badCount
         RET
 
 CA_START:
@@ -212,6 +213,7 @@ CA_EXISTS:
 
         MOV DX,OFFSET msgArcExists
         CALL PrintStr
+        INC badCount
         RET
 
 CA_NEW:
@@ -252,6 +254,21 @@ CA_NEXT:
 CA_DONE:
         MOV BX,hArc
         CALL CloseFile
+
+        CMP okCount,0
+        JNE CA_PRINT
+
+        MOV BX,1
+        CALL GetTok
+        MOV DX,SI
+        MOV AH,41H
+        INT 21H
+
+        MOV DX,OFFSET msgArcEmpty
+        CALL PrintStr
+        RET
+
+CA_PRINT:
         CALL PrintTotals
         RET
 CmdAdd ENDP
@@ -395,6 +412,7 @@ CmdList PROC
 
         MOV DX,OFFSET msgUsage
         CALL PrintStr
+        INC badCount
         RET
 
 CL_START:
@@ -445,12 +463,68 @@ CL_DAMAGED:
 CmdList ENDP
 
 
+NameIsSafe PROC
+        PUSH AX
+        PUSH CX
+        PUSH SI
+        MOV SI,OFFSET eName
+        MOV CX,13
+
+NS_LOOP:
+        MOV AL,[SI]
+        OR  AL,AL
+        JZ  NS_END
+        CMP AL,33
+        JB  NS_BAD
+        CMP AL,'\'
+        JE  NS_BAD
+        CMP AL,'/'
+        JE  NS_BAD
+        CMP AL,':'
+        JE  NS_BAD
+        CMP AL,'*'
+        JE  NS_BAD
+        CMP AL,'?'
+        JE  NS_BAD
+        CMP AL,'"'
+        JE  NS_BAD
+        CMP AL,'<'
+        JE  NS_BAD
+        CMP AL,'>'
+        JE  NS_BAD
+        CMP AL,'|'
+        JE  NS_BAD
+        INC SI
+        LOOP NS_LOOP
+        JMP NS_BAD
+
+NS_END:
+        CMP SI,OFFSET eName
+        JE  NS_BAD
+        CMP BYTE PTR eName,'.'
+        JE  NS_BAD
+        POP SI
+        POP CX
+        POP AX
+        CLC
+        RET
+
+NS_BAD:
+        POP SI
+        POP CX
+        POP AX
+        STC
+        RET
+NameIsSafe ENDP
+
+
 CmdExtract PROC
         CMP tokCnt,2
         JAE CX_START
 
         MOV DX,OFFSET msgUsage
         CALL PrintStr
+        INC badCount
         RET
 
 CX_START:
@@ -490,6 +564,15 @@ CX_GOTDATA:
         JNE CX_DAMAGED
 
 CX_HAVEDATA:
+        CALL NameIsSafe
+        JNC CX_NAMEOK
+
+        MOV DX,OFFSET msgUnsafe
+        CALL PrintStr
+        INC badCount
+        JMP CX_LOOP
+
+CX_NAMEOK:
         CMP eMethod,0
         JE  CX_STORED
 

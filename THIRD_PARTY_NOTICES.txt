@@ -1,7 +1,7 @@
 THIRD-PARTY SOFTWARE NOTICES
 ============================
 
-madBot 1.0 includes third-party software components.
+Mad8ot 1.0 includes third-party software components.
 
 1. DOSBox 0.74-3
 ----------------
@@ -28,7 +28,7 @@ dosbox/source/SDL_net-1.2.6.tar.gz
 4. Additional Information
 -------------------------
 The bundled DOSBox executable and supporting DLL files are third-party
-components and are not original madBot code.
+components and are not original Mad8ot code.
 
 The source archives are provided for reference and license compliance.
 The exact correspondence between the bundled SDL binary and the
@@ -38,5 +38,5 @@ subject to verification.
 Users should consult the original license files included in the
 respective source archives and documentation directories.
 
-madBot's own source code is a separate work and is not relicensed by
+Mad8ot's own source code is a separate work and is not relicensed by
 the notices above.

@@ -5,6 +5,8 @@ magicBuf    DB 4 DUP(0)
 cmdBuf      DB 130 DUP(0)
 tokCnt      DW 0
 inTok       DB 0
+tokOver     DB 0
+cmdFull     DB 0
 tokPtr      DW MAXTOK DUP(0)
 
 hArc        DW 0
@@ -107,7 +109,7 @@ zDate       DW 0
 recPtr      DW 0
 zTab        DB 16*ZREC DUP(0)
 
-msgBanner   DB 'mad8ot 1.0 - tiny archiver in 8086 assembly',13,10,'$'
+msgBanner   DB 'Mad8ot 1.0 - tiny archiver in 8086 assembly',13,10,'$'
 msgUsage    DB 'Usage:',13,10
             DB '  ARC A archive file1 [file2 ...]   add files',13,10
             DB '  ARC L archive                     list files',13,10
@@ -146,6 +148,10 @@ msgBytes    DB ' bytes',13,10,'$'
 msgExtr     DB 'Extracting $'
 msgFileExists DB 'File already exists, skipped: $'
 msgBadCnt   DB 'Files with errors: $'
+msgUnsafe   DB '  Unsafe entry name - skipped',13,10,'$'
+msgTooMany  DB 'Too many arguments (max 14 files). Nothing was done.',13,10,'$'
+msgCmdLong  DB 'Warning: command line reached the DOS length limit; some files may have been ignored.',13,10,'$'
+msgArcEmpty DB 'No valid files. ARC archive removed.',13,10,'$'
 
         .DATA?
 

@@ -5,3 +5,12 @@ testing/zip_verify/*
 *.log
 stdout.txt
 stderr.txt
+# TASM / TLINK build leftovers (ARC.EXE itself is kept)
+*.obj
+*.OBJ
+*.map
+*.MAP
+*.lst
+*.LST
+*.tds
+*.TDS

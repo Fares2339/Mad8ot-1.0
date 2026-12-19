@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
 
-title madBot 1.0 - Archive Manager
+title Mad8ot 1.0 - Archive Manager
 color 0B
 
 :: ==========================================
@@ -31,6 +31,7 @@ set "OP="
 :: ==========================================
 
 set "DOSBOX=%PROJECT%\dosbox\DOSBox.exe"
+set "DOSCONF=%PROJECT%\dosbox\dosbox.conf"
 
 if not exist "!DOSBOX!" set "DOSBOX="
 
@@ -64,6 +65,11 @@ if not exist "%ARC_OUT%" mkdir "%ARC_OUT%"
 if not exist "%ZIP_OUT%" mkdir "%ZIP_OUT%"
 if not exist "%RESULTS%" mkdir "%RESULTS%"
 
+if not exist "!DOSCONF!" (
+    echo # Minimal DOSBox configuration for Mad8ot.> "!DOSCONF!"
+    echo [autoexec]>> "!DOSCONF!"
+)
+
 if not exist "%WORK%\ARC.EXE" copy "%SRC%\ARC.EXE" "%WORK%\ARC.EXE" /Y >nul
 
 if not exist "%WORK%\ARC.EXE" (
@@ -82,7 +88,7 @@ cls
 echo.
 echo  ==================================================
 echo.
-echo                 madBot ARCHIVE MANAGER
+echo                 Mad8ot ARCHIVE MANAGER
 echo.
 echo                    VERSION %VERSION%
 echo.
@@ -93,7 +99,7 @@ echo   [2]  List Archive Contents
 echo   [3]  Extract Archive
 echo   [4]  Create ZIP Archive
 echo   [5]  Show Available Files
-echo   [6]  About madBot
+echo   [6]  About Mad8ot
 echo   [0]  Exit
 echo.
 echo  ==================================================
@@ -163,7 +169,12 @@ echo.
 set "AR="
 set /p AR=  Archive name:
 
-if not defined AR goto MENU
+if not defined AR (
+    echo.
+    echo [ERROR] Archive name is required!
+    pause
+    goto MENU
+)
 
 if /i "!AR:~-4!"==".ARC" set "AR=!AR:~0,-4!"
 if /i "!AR:~-4!"==".ZIP" set "AR=!AR:~0,-4!"
@@ -204,16 +215,28 @@ echo  ==================================================
 echo.
 
 set /a N=0
+set /a HIDDEN=0
+
+for /l %%I in (1,1,99) do set "FILE_%%I="
 
 for /f "delims=" %%F in ('dir /b /a-d "%INPUT%\*.txt" 2^>nul') do (
-    set /a N+=1
-    set "FILE_!N!=%%F"
-    echo   !N! - %%F
+    call :VALIDNAME "%%F"
+    if "!NAMEOK!"=="1" (
+        set /a N+=1
+        set "FILE_!N!=%%F"
+        echo   !N! - %%F
+    ) else (
+        set /a HIDDEN+=1
+    )
 )
 
 echo.
+if !HIDDEN! GTR 0 (
+    echo  [INFO] !HIDDEN! file hidden - the name must be 8.3 style: up to 8 letters, digits or underscore, extension .TXT
+    echo.
+)
 if "!N!"=="0" (
-    echo [INFO] No TXT files found.
+    echo [INFO] No usable TXT files found.
     pause
     goto MENU
 )
@@ -253,6 +276,9 @@ if "!INVALID!"=="1" (
 
 if not defined FILES goto MENU
 
+call :CHECKLIMITS
+if "!LIMITFAIL!"=="1" goto MENU
+
 goto EXECUTE
 
 :: ==========================================
@@ -284,6 +310,55 @@ for %%F in (!FILES!) do (
 )
 
 set "FILES=!FILES! !PICK!"
+exit /b
+
+:: ==========================================
+:: FILE NAME CHECK (8.3 style, .TXT only)
+:: ==========================================
+
+:VALIDNAME
+
+set "NAMEOK=1"
+set "VN_BASE=%~n1"
+set "VN_NAME=%~nx1"
+
+if "!VN_BASE:~8,1!" NEQ "" set "NAMEOK=0"
+
+echo(!VN_NAME!| findstr /i /r /x "[a-z0-9_][a-z0-9_]*\.txt" >nul
+if errorlevel 1 set "NAMEOK=0"
+
+exit /b
+
+:: ==========================================
+:: LIMITS OF THE ARC.EXE COMMAND LINE
+:: (max 14 files, DOS command tail below 126 characters)
+:: ==========================================
+
+:CHECKLIMITS
+
+set "LIMITFAIL=0"
+set /a FCOUNT=0
+
+for %%F in (!FILES!) do set /a FCOUNT+=1
+
+if !FCOUNT! GTR 14 (
+    echo.
+    echo [ERROR] Too many files selected - the maximum is 14.
+    pause
+    set "LIMITFAIL=1"
+    exit /b
+)
+
+set "TAILSTR=!CMD! !AR! !FILES!"
+
+if "!TAILSTR:~124,1!" NEQ "" (
+    echo.
+    echo [ERROR] The selection is too long for the DOS command line. Select fewer files.
+    pause
+    set "LIMITFAIL=1"
+    exit /b
+)
+
 exit /b
 
 :: ==========================================
@@ -363,10 +438,10 @@ if "!CMD!"=="X" (
 cls
 echo.
 echo  ==================================================
-echo                    madBot PROCESS
+echo                    Mad8ot PROCESS
 echo  ==================================================
 echo.
-echo  Version   : madBot %VERSION%
+echo  Version   : Mad8ot %VERSION%
 echo  Operation : !OP!
 echo  Archive   : !AR!
 if defined FILES echo  Files     : !FILES!
@@ -381,7 +456,7 @@ echo.
 :: DOSBOX STAGING DIRECTORY (NO SPACES IN PATH)
 :: ==========================================
 
-set "DOS_STAGE=%SystemDrive%\MADBOT_DOSBOX_STAGE"
+set "DOS_STAGE=%SystemDrive%\MAD8OT_DOSBOX_STAGE"
 if not exist "!DOS_STAGE!" mkdir "!DOS_STAGE!"
 del /q "!DOS_STAGE!\*.*" 2>nul
 for /d %%D in ("!DOS_STAGE!\*") do rd /s /q "%%D" 2>nul
@@ -389,11 +464,12 @@ for /d %%D in ("!DOS_STAGE!\*") do rd /s /q "%%D" 2>nul
 :: Copy prepared files to the space-free staging path
 copy "%RUN_DIR%\*.*" "!DOS_STAGE!\" /Y >nul
 
-"%DOSBOX%" -userconf ^
+"%DOSBOX%" -conf "!DOSCONF!" ^
 -c "mount c !DOS_STAGE!" ^
 -c "c:" ^
 -c "ARC !CMD! !AR! !FILES!" ^
--c "pause"
+-c "pause" ^
+-c "exit"
 
 :: Copy results back to the actual project workspace
 copy "!DOS_STAGE!\*.*" "%RUN_DIR%\" /Y >nul
@@ -417,6 +493,8 @@ if "!CMD!"=="Z" (
 if "!CMD!"=="X" (
     powershell -NoProfile -ExecutionPolicy Bypass -Command "$files = Get-ChildItem '!DOS_STAGE!' -Filter '*.TXT' -File; $count = 0; foreach ($f in $files) { Copy-Item $f.FullName -Destination '!RESULTS!' -Force; if (Test-Path (Join-Path '!RESULTS!' $f.Name)) { $count++ } }; if ($count -gt 0) { Write-Host ''; Write-Host '[SUCCESS]' $count 'file(s) copied to Results.' } else { Write-Host ''; Write-Host '[WARNING] No extracted TXT files were copied to Results.' }"
 )
+if exist "!DOS_STAGE!" rd /s /q "!DOS_STAGE!" 2>nul
+
 echo.
 echo  ==================================================
 echo                  SESSION FINISHED
@@ -444,7 +522,15 @@ echo  --------------------------------------------------
 if not exist "%INPUT%\*.txt" (
     echo [INFO] No TXT files found.
 ) else (
-    dir /b /a-d "%INPUT%\*.txt"
+    for /f "delims=" %%F in ('dir /b /a-d "%INPUT%\*.txt" 2^>nul') do (
+        call :VALIDNAME "%%F"
+        set "SHOWNAME=%%F"
+        if "!NAMEOK!"=="1" (
+            echo   !SHOWNAME!
+        ) else (
+            echo   !SHOWNAME!   [not usable - name must be 8.3 style]
+        )
+    )
 )
 
 echo.
@@ -461,16 +547,16 @@ goto MENU
 cls
 echo.
 echo  ==================================================
-echo                    ABOUT madBot
+echo                    ABOUT Mad8ot
 echo  ==================================================
 echo.
-echo                  madBot ARCHIVE MANAGER
+echo                  Mad8ot ARCHIVE MANAGER
 echo.
 echo                       Version %VERSION%
 echo.
 echo  DESCRIPTION
 echo.
-echo  madBot is a lightweight command-line archiving
+echo  Mad8ot is a lightweight command-line archiving
 echo  utility developed using 8086 Assembly Language.
 echo.
 echo  FEATURES
@@ -488,7 +574,7 @@ echo  Language       : 8086 Assembly
 echo  Environment    : DOSBox
 echo  Interface      : Windows Batch
 echo.
-echo  Thank you for using madBot!
+echo  Thank you for using Mad8ot!
 echo.
 echo  ==================================================
 echo.
@@ -506,7 +592,7 @@ echo  ==================================================
 echo.
 echo                 THANK YOU FOR USING
 echo.
-echo                       madBot
+echo                       Mad8ot
 echo.
 echo                    Version %VERSION%
 echo.
@@ -516,4 +602,3 @@ echo  ==================================================
 echo.
 endlocal
 exit /b
-C:\Users\engfa>
